@@ -17,4 +17,4 @@ regex = '''\b7656119\d{10}\b'''
 [allowlist]
 description = "Placeholders and test fixtures"
 paths = ['''\.env\.example$''']
-regexes = ['''FAKE-not-a-real-key-0000''']
+regexes = ['''FAKE-not-a-real-key-0000''', '''76561197960265728''']  # personal-data: allow (Steam's public base for 64-bit ids, not an account)

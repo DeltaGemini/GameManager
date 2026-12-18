@@ -2,39 +2,44 @@
 {% from "_macros.html" import toggle %}
 {% block title %}Settings · GameManager{% endblock %}
 {% block content %}
-<section aria-label="Settings">
-  <h1>Settings</h1>
-  <p class="muted measure">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Credentials are only ever shown as set, missing or rejected, never their values.</p>
+<section aria-labelledby="page-h" class="page">
+  <div class="page-title"><h1 id="page-h">Settings</h1></div>
+  <p class="page-intro">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Credentials are only ever shown as set, missing or rejected, never their values.</p>
   <div class="settings">
-    <nav aria-label="Integrations" class="panel side-nav">
+    <nav aria-label="Integrations" class="settings-nav">
+      <a class="system-item" href="#appearance"><span class="sq sq-accent"></span><span class="system-name">Appearance</span><span aria-hidden="true">🎨</span></a>
       {% for label, items in groups %}
-      <div class="rowlabel pad">{{ label }}</div>
+      <div class="rowlabel">{{ label }}</div>
       {% for it in items %}
-      <a class="intlink{% if it.key == sel.key %} on{% endif %}" href="/settings?i={{ it.key }}"{% if it.key == sel.key %} aria-current="page"{% endif %}>
-        <span class="sq src-{{ it.key }}"></span><span class="grow strong">{{ it.info.label }}</span><span class="dot st-{{ it.status_cls }}" aria-hidden="true"></span><span class="mono tiny muted">{{ it.status }}</span>
+      <a class="system-item{% if it.key == sel.key %} active{% endif %}" href="/settings?i={{ it.key }}"{% if it.key == sel.key %} aria-current="page"{% endif %}>
+        <span class="sq src-{{ it.key }}"></span><span class="system-name">{{ it.info.label }}</span><span class="rm-dot st-{{ it.status_cls }}" aria-hidden="true"></span><span class="tiny muted">{{ it.status }}</span>
       </a>
       {% endfor %}
       {% endfor %}
     </nav>
     <div class="settings-main">
+      <section class="panel detailcard" id="appearance" aria-labelledby="appearance-h">
+        <h2 class="panel-title" id="appearance-h">Appearance</h2>
+        <p class="muted small">The same colour themes as RetroManager. Your choice is remembered in this browser, so a TV and a phone can each have their own.</p>
+        <div class="rm-set-themes" role="radiogroup" aria-label="Colour theme" data-theme-picker></div>
+        <noscript><p class="small muted">Choosing a theme needs JavaScript.</p></noscript>
+      </section>
       <div class="panel detailcard">
-        <div class="card-head">
-          <span class="card-title big"><span class="sq big src-{{ sel.key }}"></span><h2 class="inline">{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></span>
-        </div>
-        <p class="soft">{{ sel.method }}</p>
+        <div class="settings-head"><span class="sq src-{{ sel.key }}"></span><h2>{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></div>
+        <p>{{ sel.method }}</p>
         <div>
           <h3>Connection</h3>
           {% if sel.creds %}
           <div class="credtable">
             {% for c in sel.creds %}
-            <div class="credrow"><span class="stack"><span class="strong small">{{ c.label }}</span><span class="mono tiny muted">{{ c.env }}</span></span><span class="mono tiny strong st-text-{{ c.cls }}">{{ c.state }}</span></div>
+            <div class="credrow"><span class="stack"><span class="strong small">{{ c.label }}</span><span class="mono tiny muted">{{ c.env }}</span></span><span class="tiny strong st-text-{{ c.cls }}">{{ c.state }}</span></div>
             {% endfor %}
           </div>
           <p class="small muted">Values live only in the env file on the server. To change one, edit that file and restart the container.</p>
           {% elif sel.manual %}
-          <p class="soft">No credentials. Add games by hand on the Sync page; there is no API to import from.</p>
+          <p>No credentials. Add games by hand on the Sync page; there is no API to import from.</p>
           {% else %}
-          <p class="soft">{{ sel.phase }}. Until then, add games from this source by hand on the Sync page.</p>
+          <p>{{ sel.phase }}. Until then, add games from this source by hand on the Sync page.</p>
           {% endif %}
           {% if sel.state.message and sel.status_cls == 'err' %}<p class="small txt-err">{{ sel.state.message }}</p>{% endif %}
         </div>
@@ -49,24 +54,24 @@
           {{ toggle('wishlist', sel.opts.wishlist and sel.supports_wishlist, 'Wishlist', 'Imported from your store wishlist' if sel.supports_wishlist else 'Not available from this source', disabled=not sel.supports_wishlist) }}
           {{ toggle('dlc', sel.opts.dlc, 'DLC and expansions', 'Imported and shown on game pages' if sel.supports_dlc else 'This source does not report owned DLC yet. DLC lists can still come from metadata.') }}
           {% endif %}
-          <div class="actions"><button class="btn" type="submit">Save</button></div>
+          <div class="actions"><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
         </form>
         <div class="actions">
           {% if sel.configured %}
-          <form method="post" action="/settings/test/{{ sel.key }}"><button class="btn" type="submit">Test connection</button></form>
-          {% if sel.opts.enabled %}<form method="post" action="/sync/{{ sel.key }}"><input type="hidden" name="back" value="/settings?i={{ sel.key }}"><button class="btn primary" type="submit">{% if sel.key == 'meta' %}Fetch details now{% else %}Sync now{% endif %}</button></form>{% endif %}
+          <form method="post" action="/settings/test/{{ sel.key }}"><button class="btn btn-secondary btn-small" type="submit">Test connection</button></form>
+          {% if sel.opts.enabled %}<form method="post" action="/sync/{{ sel.key }}"><input type="hidden" name="back" value="/settings?i={{ sel.key }}"><button class="btn btn-primary btn-small" type="submit">{% if sel.key == 'meta' %}Fetch details now{% else %}Sync now{% endif %}</button></form>{% endif %}
           {% endif %}
           {% if test_result %}<span role="status" class="small {% if test_result == 'ok' %}txt-ok{% else %}txt-err{% endif %}">{{ 'Connection works.' if test_result == 'ok' else 'Connection failed.' }}</span>{% endif %}
         </div>
         {% elif sel.manual or sel.planned %}
-        <div class="actions"><a class="btn primary" href="/sync#manual-add">Add a game by hand</a></div>
+        <div class="actions"><a class="btn btn-primary btn-small" href="/sync#manual-add">Add a game by hand</a></div>
         {% endif %}
       </div>
 
       <form class="panel detailcard" method="post" action="/settings/general">
         <input type="hidden" name="i" value="{{ sel.key }}">
-        <h2>General</h2>
-        <div class="genrow"><span class="stack"><span class="strong">Network access</span><span class="small muted">Listens on the home network only. No port forwarding, no remote access, no login page.</span></span><span class="mono tiny txt-ok strong">HOME NETWORK ONLY</span></div>
+        <h2 class="panel-title">General</h2>
+        <div class="genrow"><span class="stack"><span class="strong">Network access</span><span class="small muted">Listens on the home network only. No port forwarding, no remote access, no login page.</span></span><span class="status st-ok">HOME NETWORK ONLY</span></div>
         {{ toggle('show_dlc', general.show_dlc, 'Show DLC and expansions', 'Listed on each game page and counted on covers.') }}
         {{ toggle('metadata_enabled', general.metadata_enabled, 'Fetch covers and details from IGDB', 'Needs the IGDB client ID and secret in the server env file.') }}
         <label class="genrow"><span class="strong">Auto-sync</span>
@@ -76,8 +81,8 @@
         </label>
         <div class="genrow"><span class="strong">Subscription libraries</span><span class="muted small">Not imported. Only games you bought.</span></div>
         <div class="genrow"><span class="strong">Library data</span><span class="muted small">SQLite file in a Docker volume on the home server</span></div>
-        <div class="note"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span>API keys and tokens are read from the server's env file. They are never shown here, never stored in the database and never committed to the code repository.</span></div>
-        <div class="actions"><button class="btn primary" type="submit">Save</button></div>
+        <div class="note"><span aria-hidden="true">🔒</span><span>API keys and tokens are read from the server's env file. They are never shown here, never stored in the database and never committed to the code repository.</span></div>
+        <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
       </form>
     </div>
   </div>

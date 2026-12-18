@@ -4,30 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}GameManager{% endblock %}</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/themes.css">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<div class="gm">
-<header class="top">
-  <div class="wrap top-inner">
-    <a class="brand" href="/" aria-label="GameManager home">
-      <svg width="30" height="30" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><rect x="1" y="4" width="14" height="8" class="accent-fill"></rect><rect x="3" y="6" width="1" height="4" class="bg-fill"></rect><rect x="2" y="7" width="3" height="2" class="bg-fill"></rect><rect x="11" y="6" width="2" height="2" class="bg-fill"></rect><rect x="12" y="8" width="2" height="2" class="bg-fill"></rect><rect x="5" y="12" width="2" height="2" class="accent-fill"></rect><rect x="9" y="12" width="2" height="2" class="accent-fill"></rect></svg>
-      <span>GameManager</span>
-    </a>
-    <nav aria-label="Main" class="nav">
-      {% for key, href, label in nav %}
-      <a class="pill{% if page == key %} on{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}{% if key == 'dupes' and dupe_count %}<span class="count">{{ dupe_count }}</span>{% endif %}</a>
-      {% endfor %}
-    </nav>
-    <a class="hstatus" href="/sync"><span class="dot st-{{ header_state }}"></span>{{ header_text }}</a>
+<div class="{% block shell_class %}shell{% endblock %}">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="rm-header">
+  <a class="rm-brand" href="/" aria-label="GameManager home">
+    <svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><rect width="16" height="16" class="logo-bg"></rect><rect x="1" y="4" width="14" height="8" class="logo-fg"></rect><rect x="3" y="6" width="1" height="4" class="logo-bg"></rect><rect x="2" y="7" width="3" height="2" class="logo-bg"></rect><rect x="11" y="6" width="2" height="2" class="logo-bg"></rect><rect x="12" y="8" width="2" height="2" class="logo-bg"></rect><rect x="5" y="12" width="2" height="2" class="logo-fg"></rect><rect x="9" y="12" width="2" height="2" class="logo-fg"></rect></svg>
+    <span>GameManager</span>
+  </a>
+  <nav aria-label="Main" class="rm-nav">
+    {% for key, href, label, icon in nav %}
+    <a href="{{ href }}"{% if page == key %} aria-current="page"{% endif %} title="{{ label }}"><span aria-hidden="true">{{ icon }}</span><span class="rm-label">{{ label }}</span>{% if key == 'dupes' and dupe_count %}<span class="rm-count" aria-label="{{ dupe_count }} to review">{{ dupe_count }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  <div class="rm-actions">
+    <a class="rm-status" href="/sync" title="{{ header_text }}"><span class="rm-dot st-{{ header_state }}" aria-hidden="true"></span><span class="rm-label">{{ header_text }}</span><span class="sr-only">Sync status: {{ header_text }}</span></a>
+    <div class="rm-menu-wrap" data-theme-menu>
+      <button class="rm-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Theme" title="Colour theme" hidden><span aria-hidden="true">🎨</span><span class="rm-label">Theme</span></button>
+      <div class="rm-menu" role="menu" aria-label="Colour theme" hidden></div>
+    </div>
   </div>
 </header>
-<main class="wrap">
+{% block subbar %}{% endblock %}
 {% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+<main id="main">
 {% block content %}{% endblock %}
 </main>
-<footer class="wrap foot">GameManager {{ version }} · Browse and search only: GameManager never launches games. Home network only.</footer>
+{% block footer %}<footer class="foot">GameManager {{ version }} · Browse and search only: GameManager never launches games. Home network only.</footer>{% endblock %}
 </div>
 </body>
 </html>

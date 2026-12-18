@@ -32,6 +32,10 @@ CHECKS = {
 }
 SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2"}
 SELF = Path(__file__).resolve()
+# Third-party font licences (SIL OFL) must be kept word for word, and their
+# copyright line can carry the font author's published contact address.
+# Only the email check is relaxed for them; every other check still runs.
+LICENCE_FILES = re.compile(r"(^|/)gamemanager/static/themes/[a-z-]+/[A-Za-z-]*OFL\.txt$")
 
 
 def files_to_check(args: list[str]) -> list[Path]:
@@ -70,6 +74,8 @@ def scan(path: Path, words: list[str]) -> list[str]:
             if all(0 <= int(p) <= 255 for p in ip.split(".")) and not ALLOWED_IPS.match(ip):
                 problems.append(f"{path}:{n}: IP address")
         for name, rx in CHECKS.items():
+            if name == "email address" and LICENCE_FILES.search(path.as_posix()):
+                continue
             if rx.search(line):
                 problems.append(f"{path}:{n}: {name}")
         low = line.lower()

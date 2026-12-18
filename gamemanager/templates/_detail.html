@@ -1,0 +1,70 @@
+{# The chosen game, laid out as RetroManager's Game Details panel #}
+<article class="gd" aria-labelledby="gd-title">
+  <div class="gd-inner">
+    <div class="gd-head">
+      <div class="gd-heading">
+        {% if parent %}<a class="gd-parent" href="{{ parent_href }}">‹ Back to {{ parent.title }}</a>{% endif %}
+        <h2 class="gd-title" id="gd-title">{{ g.title }}</h2>
+        <div class="gd-sub">
+          <span>{{ (g.genre or ('DLC' if g.kind == 'dlc' else 'Game')) }}{% if g.system %} · {{ g.system }}{% endif %}</span>
+          {% for s in g.sources %}{{ badge(s) }}{% endfor %}
+        </div>
+      </div>
+      <div class="gd-actions">
+        {% for l in links if l.url %}
+        <a class="gd-btn{% if loop.first %} primary{% endif %}" href="{{ l.url }}" target="_blank" rel="noopener noreferrer"><span class="sq src-{{ l.entry.source }}"></span>{{ l.label }} <span aria-hidden="true">↗</span></a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="gd-body">
+      <div class="gd-art">{{ cover(g, pal, kind_label, big=True) }}</div>
+      <div class="gd-info">
+        <dl class="gd-facts">
+          <dt>Status</dt><dd class="strong {% if g.owned %}txt-ok{% else %}txt-accent{% endif %}">{% if g.owned %}Owned {% if g.owned_sources|length > 1 %}{{ g.owned_sources|length }} times{% else %}once{% endif %}{% else %}Wishlist{% endif %}</dd>
+          <dt>Released</dt><dd>{{ g.year or 'Unknown' }}</dd>
+          <dt>Developer</dt><dd>{{ g.developer or 'Unknown' }}</dd>
+          {% if g.genre %}<dt>Genre</dt><dd>{{ g.genre }}</dd>{% endif %}
+          {% if g.system %}<dt>System</dt><dd>{{ g.system }}</dd>{% endif %}
+        </dl>
+        {% if g.description %}<p class="gd-desc">{{ g.description }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="gd-sections">
+      <details class="gd-section" open>
+        <summary><span class="gd-section-title">{% if g.owned %}You own it on{% else %}Wishlisted on{% endif %}</span><span class="gd-section-summary">{{ links|length }} {{ 'entry' if links|length == 1 else 'entries' }}</span></summary>
+        <div class="gd-section-body">
+          {% for l in links %}
+          <div class="gd-row">
+            <span class="stack"><span class="strong"><span class="sq src-{{ l.entry.source }}"></span> {% if l.url %}<a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.label }}</a>{% else %}{{ l.label }}{% endif %}</span><span class="gd-note">{{ l.sub }}</span></span>
+            {% if l.manual %}
+            <form method="post" action="/game/{{ g.id }}/entries/{{ l.entry.id }}/delete"><button class="linkbtn" type="submit" aria-label="Remove the hand-added {{ l.label }} entry">Remove</button></form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% if dlc %}
+      <details class="gd-section" open>
+        <summary><span class="gd-section-title">DLC and expansions</span><span class="gd-section-summary">{{ dlc|selectattr('owned')|list|length }} of {{ dlc|length }} owned</span></summary>
+        <div class="gd-section-body">
+          {% for x in dlc %}
+          <div class="gd-row">
+            <span class="stack"><span class="strong">{{ x.name }}</span><span class="gd-note">{{ x.kind }}</span></span>
+            <span class="badges"><span class="status {% if x.owned %}st-ok{% elif x.wishlist %}st-warn{% endif %}">{% if x.owned %}OWNED{% elif x.wishlist %}WISHLIST{% else %}NOT OWNED{% endif %}</span>{% for s in x.sources %}{{ badge(s) }}{% endfor %}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      {% if merged %}
+      <details class="gd-section">
+        <summary><span class="gd-section-title">Merged from {{ merged|length }} store entries</span><span class="gd-section-summary">Shown as one game</span></summary>
+        <div class="gd-section-body">
+          <p class="gd-note">Each store calls it something slightly different. GameManager shows them as one game.</p>
+          {% for name, where in merged %}<div class="gd-row"><span>{{ name }}</span><span class="gd-note">{{ where }}</span></div>{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+</article>

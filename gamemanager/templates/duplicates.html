@@ -1,24 +1,23 @@
 {% extends "base.html" %}
-{% from "_macros.html" import cover with context %}
 {% block title %}Duplicates · GameManager{% endblock %}
 {% block content %}
-<section aria-label="Duplicates" class="mid">
-  <h1>Possible duplicates</h1>
-  <p class="muted measure">The same game bought on different stores, or sold under an edition name, can show up as separate entries. Merge them into one game with several badges. Nothing changes in the stores themselves.</p>
-  {% if not pairs %}<div class="empty">No duplicates left to review. New ones appear here after each sync.</div>{% endif %}
+<section aria-labelledby="page-h" class="page narrow">
+  <div class="page-title"><h1 id="page-h">Possible duplicates</h1>{% if pairs %}<span class="status st-warn">{{ pairs|length }} TO REVIEW</span>{% endif %}</div>
+  <p class="page-intro">The same game bought on different stores, or sold under an edition name, can show up as separate entries. Merge them into one game with several badges. Nothing changes in the stores themselves.</p>
+  {% if not pairs %}<div class="empty"><span class="empty-icon" aria-hidden="true">👯</span><p>No duplicates left to review. New ones appear here after each sync.</p></div>{% endif %}
   <div class="stackgap">
     {% for p in pairs %}
     <div class="panel dupe">
-      <div class="dupe-head"><span class="mono txt-accent">{{ p.score }}% MATCH</span><span class="muted small">{{ p.reason }}</span></div>
+      <div class="dupe-head"><span class="strong txt-accent">{{ p.score }}% MATCH</span><span class="muted small">{{ p.reason }}</span></div>
       <div class="sides">
         {% for g in [p.keep, p.drop] %}
         <a class="side" href="/game/{{ g.id }}"><span class="mini pal-{{ g.id % 10 }}"></span><span class="stack"><span class="strong">{{ g.title }}</span><span class="muted small">{% for s in g.sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% if g.year %} · {{ g.year }}{% endif %}</span></span></a>
         {% endfor %}
       </div>
       <div class="actions">
-        <form method="post" action="/duplicates/merge"><input type="hidden" name="keep" value="{{ p.keep.id }}"><input type="hidden" name="drop" value="{{ p.drop.id }}"><button class="btn primary" type="submit">Merge into “{{ p.keep.title }}”</button></form>
-        <form method="post" action="/duplicates/merge"><input type="hidden" name="keep" value="{{ p.drop.id }}"><input type="hidden" name="drop" value="{{ p.keep.id }}"><button class="btn" type="submit">Merge into “{{ p.drop.title }}”</button></form>
-        <form method="post" action="/duplicates/separate"><input type="hidden" name="a" value="{{ p.keep.id }}"><input type="hidden" name="b" value="{{ p.drop.id }}"><button class="btn ghost" type="submit">Keep separate</button></form>
+        <form method="post" action="/duplicates/merge"><input type="hidden" name="keep" value="{{ p.keep.id }}"><input type="hidden" name="drop" value="{{ p.drop.id }}"><button class="btn btn-primary btn-small" type="submit">Merge into “{{ p.keep.title }}”</button></form>
+        <form method="post" action="/duplicates/merge"><input type="hidden" name="keep" value="{{ p.drop.id }}"><input type="hidden" name="drop" value="{{ p.keep.id }}"><button class="btn btn-secondary btn-small" type="submit">Merge into “{{ p.drop.title }}”</button></form>
+        <form method="post" action="/duplicates/separate"><input type="hidden" name="a" value="{{ p.keep.id }}"><input type="hidden" name="b" value="{{ p.drop.id }}"><button class="linkbtn" type="submit">Keep separate</button></form>
       </div>
     </div>
     {% endfor %}

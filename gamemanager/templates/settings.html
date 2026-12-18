@@ -35,15 +35,60 @@
             <div class="credrow"><span class="stack"><span class="strong small">{{ c.label }}</span><span class="mono tiny muted">{{ c.env }}</span></span><span class="tiny strong st-text-{{ c.cls }}">{{ c.state }}</span></div>
             {% endfor %}
           </div>
-          <p class="small muted">Values live only in the env file on the server. To change one, edit that file and restart the container.</p>
-          {% elif sel.manual %}
-          <p>No credentials. Add games by hand on the Sync page; there is no API to import from.</p>
+          {% if sel.setup == 'env' %}<p class="small muted">Values live only in the env file on the server. To change one, edit that file and restart the container.</p>{% endif %}
+          {% endif %}
+          {% if sel.login %}
+          {% if not sel.login.storage %}
+          <p class="small txt-err">GameManager has no data folder to keep a login in. Check that the data volume is mounted at /data.</p>
+          {% elif not sel.login.connected or sel.login.expired %}
+          <ol class="steps small">
+            {% for step in sel.login.steps %}<li>{{ step }}</li>{% endfor %}
+          </ol>
+          <div class="actions"><a class="btn btn-secondary btn-small" href="{{ sel.login.url }}" target="_blank" rel="noopener noreferrer">{{ sel.login.button }} ↗</a></div>
+          <form method="post" action="/settings/connect/{{ sel.key }}" class="form connect-form" autocomplete="off">
+            <label class="field">{{ sel.login.paste_label }}<input name="code" required maxlength="4096" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here"></label>
+            <button class="btn btn-primary btn-small" type="submit">Connect</button>
+          </form>
+          <p class="small muted">The code is swapped for a login on the server straight away. The login is kept in the server's data volume only: never shown here, never in the library database, the logs or the code repository.</p>
           {% else %}
+          <p class="small">Connected. The server refreshes the login by itself on each sync.</p>
+          <form method="post" action="/settings/disconnect/{{ sel.key }}" class="form disconnect-form">
+            <label class="check-row small"><input type="checkbox" name="forget" value="1"> Also remove the games imported from {{ sel.info.label }}</label>
+            <button class="btn btn-secondary btn-small" type="submit">Disconnect</button>
+          </form>
+          {% endif %}
+          {% elif sel.upload %}
+          <div class="credtable">
+            <div class="credrow"><span class="stack"><span class="strong small">Uploaded list</span><span class="mono tiny muted">kept in the server's data volume</span></span>
+              {% if sel.upload.uploaded_at %}<span class="tiny strong st-text-ok">{{ sel.upload.rows }} GAMES · {{ sel.upload.file_type }} · {{ sel.upload.uploaded_at }} UTC</span>{% else %}<span class="tiny strong st-text-off">NOT SET</span>{% endif %}
+            </div>
+          </div>
+          <ol class="steps small">
+            {% for step in sel.upload.how %}<li>{{ step }}</li>{% endfor %}
+          </ol>
+          {% if sel.upload.storage %}
+          <form method="post" action="/settings/upload/{{ sel.key }}" enctype="multipart/form-data" class="form upload-form">
+            <label class="field">CSV or JSON file<input type="file" name="file" accept=".csv,.json,.txt,text/csv,application/json" required></label>
+            <button class="btn btn-primary btn-small" type="submit">{% if sel.upload.uploaded_at %}Replace list{% else %}Upload list{% endif %}</button>
+          </form>
+          <p class="small muted">Columns: <span class="mono">title</span> (required), <span class="mono">status</span> (owned or wishlist), <span class="mono">type</span> (game or dlc), <span class="mono">base_game</span>, <span class="mono">store_url</span>, <span class="mono">platform</span>. <a href="/settings/list-template.csv">Download a template</a>.</p>
+          {% if sel.upload.uploaded_at %}
+          <form method="post" action="/settings/list/{{ sel.key }}/remove"><button class="btn btn-secondary btn-small" type="submit">Remove list and its games</button></form>
+          {% endif %}
+          {% else %}
+          <p class="small txt-err">GameManager has no data folder to keep a list in. Check that the data volume is mounted at /data.</p>
+          {% endif %}
+          {% elif not sel.creds %}
           <p>{{ sel.phase }}. Until then, add games from this source by hand on the Sync page.</p>
+          {% endif %}
+          {% if sel.notes %}
+          <ul class="notes small muted">
+            {% for n in sel.notes %}<li>{{ n }}</li>{% endfor %}
+          </ul>
           {% endif %}
           {% if sel.state.message and sel.status_cls == 'err' %}<p class="small txt-err">{{ sel.state.message }}</p>{% endif %}
         </div>
-        {% if not sel.planned and not sel.manual %}
+        {% if not sel.planned %}
         <form method="post" action="/settings/integration/{{ sel.key }}" class="optform">
           <h3>What to import</h3>
           {{ toggle('enabled', sel.opts.enabled, 'Enabled', 'Switch off to pause this integration without removing its settings.') }}
@@ -51,7 +96,7 @@
           {{ toggle('dlc', sel.opts.dlc, 'Fetch DLC lists', 'So DLC you do not own yet can be shown on game pages.') }}
           {% else %}
           <label class="switch-row disabled"><span class="sr-text"><span class="sr-label">Owned games</span><span class="sr-hint">Always imported</span></span><input type="checkbox" class="switch" checked disabled></label>
-          {{ toggle('wishlist', sel.opts.wishlist and sel.supports_wishlist, 'Wishlist', 'Imported from your store wishlist' if sel.supports_wishlist else 'Not available from this source', disabled=not sel.supports_wishlist) }}
+          {{ toggle('wishlist', sel.opts.wishlist and sel.supports_wishlist, 'Wishlist', ('Rows marked wishlist in your list' if sel.setup == 'file' else 'Imported from your store wishlist') if sel.supports_wishlist else 'Not available from this source', disabled=not sel.supports_wishlist) }}
           {{ toggle('dlc', sel.opts.dlc, 'DLC and expansions', 'Imported and shown on game pages' if sel.supports_dlc else 'This source does not report owned DLC yet. DLC lists can still come from metadata.') }}
           {% endif %}
           <div class="actions"><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
@@ -63,8 +108,9 @@
           {% endif %}
           {% if test_result %}<span role="status" class="small {% if test_result == 'ok' %}txt-ok{% else %}txt-err{% endif %}">{{ 'Connection works.' if test_result == 'ok' else 'Connection failed.' }}</span>{% endif %}
         </div>
-        {% elif sel.manual or sel.planned %}
-        <div class="actions"><a class="btn btn-primary btn-small" href="/sync#manual-add">Add a game by hand</a></div>
+        {% endif %}
+        {% if sel.planned or sel.setup == 'file' %}
+        <div class="actions"><a class="btn {% if sel.planned or sel.manual %}btn-primary{% else %}btn-secondary{% endif %} btn-small" href="/sync#manual-add">Add a game by hand</a></div>
         {% endif %}
       </div>
 

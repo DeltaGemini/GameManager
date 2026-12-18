@@ -17,4 +17,12 @@ regex = '''\b7656119\d{10}\b'''
 [allowlist]
 description = "Placeholders and test fixtures"
 paths = ['''\.env\.example$''']
-regexes = ['''FAKE-not-a-real-key-0000''', '''76561197960265728''']  # personal-data: allow (Steam's public base for 64-bit ids, not an account)
+regexes = [
+  '''FAKE-not-a-real-key-0000''',
+  '''76561197960265728''',  # personal-data: allow (Steam's public base for 64-bit ids, not an account)
+  # Public launcher clients shipped inside Epic's and GOG's own launchers (and in
+  # legendary, Heroic and lgogdownloader). They identify the app, not a person.
+  '''34a02cf8f4414e29b15921876da36f9a''',
+  '''daafbccc737745039dffe53d94fc76cf''',
+  '''9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9''',
+]

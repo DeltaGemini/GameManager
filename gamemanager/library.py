@@ -312,6 +312,12 @@ class Library:
                 (source, item.parent_external_id),
             ).fetchone()
             parent_id = row["game_id"] if row else None
+        if item.kind == "dlc" and parent_id is None and item.parent_title:
+            row = c.execute(
+                "SELECT id FROM games WHERE strict_key = ? AND kind = 'game' ORDER BY id LIMIT 1",
+                (strict_key(item.parent_title),),
+            ).fetchone()
+            parent_id = row["id"] if row else None
         row = c.execute(
             "SELECT id FROM games WHERE strict_key = ? AND kind = ? ORDER BY id LIMIT 1", (key, item.kind)
         ).fetchone()
@@ -319,8 +325,9 @@ class Library:
             game_id = row["id"]
             c.execute(
                 "UPDATE games SET year = COALESCE(year, ?), system = COALESCE(system, ?), genre = COALESCE(genre, ?), "
-                "developer = COALESCE(developer, ?), description = COALESCE(description, ?) WHERE id = ?",
-                (item.year, item.platform, item.genre, item.developer, item.description, game_id),
+                "developer = COALESCE(developer, ?), description = COALESCE(description, ?), "
+                "parent_id = COALESCE(parent_id, ?) WHERE id = ?",
+                (item.year, item.platform, item.genre, item.developer, item.description, parent_id, game_id),
             )
         else:
             game_id = c.execute(

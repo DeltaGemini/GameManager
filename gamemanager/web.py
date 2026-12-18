@@ -7,8 +7,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -16,6 +16,9 @@ from . import __version__
 from .config import Config, load_config
 from .db import Database
 from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, source_info
+from .importers.base import ImporterError
+from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
+from .importers.login import LoginImporter
 from .library import MANUAL_PREFIX, Game
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .netguard import HomeNetworkMiddleware
@@ -84,13 +87,14 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 return "setup"
             return service.state(key)["status"]
         if key in PLANNED:
-            return "manual" if PLANNED[key].phase == "Manual only" else "planned"
+            return "planned"
         if not settings.integration(key)["enabled"]:
             return "off"
         if service.is_running(key):
             return "busy"
-        if not service.importer(key).is_configured():
-            return "setup"
+        imp = service.importer(key)
+        if not imp.is_configured():
+            return imp.unconfigured_status
         return service.state(key)["status"]
 
     def needs_attention() -> int:
@@ -99,7 +103,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         )
 
     def render(request: Request, name: str, **ctx) -> HTMLResponse:
-        ctx.setdefault("msg", request.query_params.get("msg", "")[:200])
+        ctx.setdefault("msg", request.query_params.get("msg", "")[:600])
         attention = needs_attention()
         busy = any(service.is_running(k) for k in IMPORTERS)
         base = {
@@ -379,6 +383,40 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             else:
                 cstate = ("off", "NOT SET") if c.optional else ("err", "MISSING")
             cred_rows.append({"label": c.label, "env": c.env, "cls": cstate[0], "state": cstate[1]})
+        login = None
+        upload = None
+        if isinstance(importer, LoginImporter):
+            connected = importer.is_configured()
+            if connected:
+                cstate = ("err", "EXPIRED OR REJECTED") if rejected else ("ok", "SET")
+            else:
+                cstate = ("err", "MISSING")
+            cred_rows.append(
+                {
+                    "label": f"{importer.store_name} login",
+                    "env": "kept in the server's data volume",
+                    "cls": cstate[0],
+                    "state": cstate[1],
+                }
+            )
+            login = {
+                "url": importer.login_url(),
+                "steps": importer.login_steps,
+                "button": importer.login_button,
+                "paste_label": importer.paste_label,
+                "connected": connected,
+                "expired": connected and rejected,
+                "storage": importer.vault.available,
+            }
+        elif isinstance(importer, FileImporter):
+            doc = importer.stored()
+            upload = {
+                "uploaded_at": doc.get("uploaded_at") if doc else None,
+                "rows": len(doc.get("rows") or []) if doc else 0,
+                "file_type": doc.get("file_type") if doc else None,
+                "how": importer.how_to_list,
+                "storage": importer.vault.available,
+            }
         opts = settings.integration(key)
         return {
             "key": key,
@@ -390,7 +428,11 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "creds": cred_rows,
             "opts": opts,
             "state": st,
-            "manual": key in PLANNED and PLANNED[key].phase == "Manual only",
+            "manual": key == "switch",
+            "setup": importer.setup if importer else None,
+            "login": login,
+            "upload": upload,
+            "notes": importer.notes if importer else (),
             "supports_wishlist": bool(importer and importer.supports_wishlist),
             "supports_dlc": bool(importer and importer.supports_dlc) or key == META_KEY,
             "configured": (
@@ -473,6 +515,75 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             raise HTTPException(404, "Unknown integration")
         settings.set_integration(key, enabled=bool(enabled), wishlist=bool(wishlist), dlc=bool(dlc))
         return redirect("/settings", "Saved.", i=key)
+
+    def importer_or_404(key: str, kind: type):
+        if key not in IMPORTERS or not issubclass(IMPORTERS[key], kind):
+            raise HTTPException(404, "Unknown integration")
+        return service.importer(key)
+
+    @app.post("/settings/connect/{key}")
+    def connect(key: str, code: str = Form("")):
+        imp = importer_or_404(key, LoginImporter)
+        try:
+            msg = imp.complete_login(code[:4096])
+        except ImporterError as exc:
+            return redirect("/settings", str(exc), i=key)
+        service.mark(key, "never", None)
+        if settings.integration(key)["enabled"]:
+            service.run_in_background(lambda: service.sync(key))
+            msg += " First sync started; see the Sync page."
+        return redirect("/settings", msg, i=key)
+
+    @app.post("/settings/disconnect/{key}")
+    def disconnect(key: str, forget: str = Form("")):
+        imp = importer_or_404(key, LoginImporter)
+        imp.disconnect()
+        service.mark(key, "never", None)
+        msg = f"Disconnected from {imp.store_name}. The login was deleted from the server."
+        if forget:
+            res = lib.apply_import(key, [])
+            msg += f" Removed {res.removed} imported games (games added by hand stay)."
+        else:
+            msg += " Games already imported stay in the library."
+        return redirect("/settings", msg, i=key)
+
+    @app.post("/settings/upload/{key}")
+    async def upload_list(key: str, file: UploadFile = File(...)):
+        imp = importer_or_404(key, FileImporter)
+        data = await file.read(2 * 1024 * 1024 + 1)
+        try:
+            rows = parse_list(data, file.filename or "")
+            imp.save(rows, file.filename or "")
+        except ListError as exc:
+            return redirect("/settings", f"List not imported: {exc}", i=key)
+        except ImporterError as exc:
+            return redirect("/settings", str(exc), i=key)
+        if not settings.integration(key)["enabled"]:
+            return redirect(
+                "/settings",
+                f"Saved a list of {len(rows)} games. Switch this integration on to import it.",
+                i=key,
+            )
+        ok, msg = service.sync(key)
+        return redirect("/settings", f"Uploaded {len(rows)} games. {msg}", i=key)
+
+    @app.post("/settings/list/{key}/remove")
+    def remove_list(key: str):
+        imp = importer_or_404(key, FileImporter)
+        imp.remove()
+        res = lib.apply_import(key, [])
+        service.mark(key, "never", None)
+        return redirect(
+            "/settings", f"List removed, with its {res.removed} games. Games added by hand stay.", i=key
+        )
+
+    @app.get("/settings/list-template.csv")
+    def list_template():
+        return PlainTextResponse(
+            TEMPLATE_CSV,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="gamemanager-list-template.csv"'},
+        )
 
     @app.post("/settings/test/{key}")
     def test_integration(key: str):

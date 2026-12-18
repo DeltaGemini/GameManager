@@ -1,0 +1,7 @@
+{
+  "responseMetadata": {},
+  "records": [
+    {"namespace": "nsmeridian", "catalogItemId": "eitem-meridian", "appName": "MeridianApp", "sandboxType": "PUBLIC", "recordType": "APPLICATION"},
+    {"namespace": "nsgone", "catalogItemId": "eitem-gone", "appName": "GoneApp", "sandboxType": "PUBLIC", "recordType": "APPLICATION"}
+  ]
+}

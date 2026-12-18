@@ -22,6 +22,9 @@ class Config:
     allowed_networks: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = field(default_factory=tuple)
     scheduler_enabled: bool = True
     env: dict[str, str] = field(default_factory=dict)
+    # Where login tokens and uploaded game lists are kept: the data volume.
+    # Empty (an in-memory database with no GM_DATA_DIR) means nothing is stored.
+    data_dir: str = ""
 
     def secret(self, name: str) -> str:
         """Return a secret value for use by an importer. Never render this."""
@@ -44,10 +47,18 @@ def parse_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Netw
     return tuple(nets)
 
 
+def default_data_dir(db_path: str) -> str:
+    if db_path == ":memory:":
+        return ""
+    return os.path.dirname(os.path.abspath(db_path))
+
+
 def load_config(environ: dict[str, str] | None = None) -> Config:
     env = dict(os.environ if environ is None else environ)
+    db_path = env.get("GM_DB_PATH", "/data/gamemanager.db")
     return Config(
-        db_path=env.get("GM_DB_PATH", "/data/gamemanager.db"),
+        db_path=db_path,
+        data_dir=env.get("GM_DATA_DIR", "").strip() or default_data_dir(db_path),
         listen_host=env.get("GM_LISTEN_HOST", "0.0.0.0"),  # noqa: S104
         listen_port=int(env.get("GM_LISTEN_PORT", "8080")),
         allowed_networks=parse_networks(env.get("GM_ALLOWED_NETWORKS", DEFAULT_ALLOWED_NETWORKS)),

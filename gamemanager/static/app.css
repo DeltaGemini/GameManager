@@ -403,6 +403,13 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 .credtable { border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
 .credrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border-color); background: var(--bg-tertiary); }
 .credrow:first-child { border-top: 0; }
+/* Store sign-in and list upload, in Settings */
+.steps { margin: 6px 0 10px; padding-left: 1.4em; display: flex; flex-direction: column; gap: 4px; }
+.notes { margin: 10px 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 3px; }
+.connect-form, .upload-form, .disconnect-form { margin: 10px 0 6px; gap: 8px; }
+.connect-form .field input { font-family: var(--font-mono, monospace); }
+.check-row { display: flex; gap: 8px; align-items: center; color: var(--text-secondary); }
+.field input[type="file"] { padding: 6px; }
 .optform { display: flex; flex-direction: column; margin: 0; }
 .optform .actions { margin-top: 10px; }
 .switch-row, .genrow { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; padding: 6px 2px; border-top: 1px solid var(--border-color); }

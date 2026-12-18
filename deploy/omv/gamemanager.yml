@@ -4,11 +4,10 @@
 # This file holds no personal values: every one comes from the Environment box.
 services:
   gamemanager:
-    # Built on the server straight from the repository's main branch.
-    # pull_policy: build rebuilds on every "Up", so Up also updates GameManager.
-    build: https://github.com/DeltaGemini/GameManager.git#main
-    image: gamemanager:local
-    pull_policy: build
+    # Built by GitHub Actions from the main branch; the server only pulls it.
+    # pull_policy: always fetches the newest image on every "Up", so Up also updates.
+    image: ghcr.io/deltagemini/gamemanager:latest
+    pull_policy: always
     container_name: gamemanager
     restart: unless-stopped
     ports:

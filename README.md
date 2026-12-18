@@ -91,7 +91,8 @@ You need Docker with the Compose plugin on the server.
      is on (see "RetroManager" below).
    - Optionally `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` for covers.
 
-4. Build and start:
+4. Build and start (or set `image: ghcr.io/deltagemini/gamemanager:latest`
+   instead of `build: .` in `docker-compose.yml` to use GitHub's build):
 
    ```sh
    docker compose up -d --build
@@ -107,23 +108,27 @@ run `docker compose up -d` so the container picks up the new values.
 
 ### On openmediavault (Compose plugin)
 
+GitHub builds the image on every change to `main` and publishes it as
+`ghcr.io/deltagemini/gamemanager` (for both x86-64 and ARM64 servers). The
+server only pulls it: no git, no build tools and no clone needed.
+
 `deploy/omv/gamemanager.yml` is ready for the openmediavault Compose plugin.
-It builds the image on the server straight from this repository's `main`
-branch, so there is nothing to clone.
 
 1. Services > Compose > Files > **Add**. Name it `gamemanager`.
 2. Paste `deploy/omv/gamemanager.yml` into the **Compose** box.
 3. Paste `deploy/omv/gamemanager.env.example` into the **Environment** box and
    fill in the values. `GM_BIND_ADDRESS` (the server's home-network address,
    from Network > Interfaces) is required.
-4. Save, select the file and press **Up**. The first build takes a few
-   minutes.
+4. Save, select the file and press **Up**.
 5. Open `http://<server-address>:<GM_PORT>` from a device on your home network.
 
-Pressing **Up** again later rebuilds from the latest `main`, which is how you
-update. The library lives in the `gamemanager-data` Docker volume, so it
-survives rebuilds; back it up as shown under "Backups". If the build fails
-saying git is missing, install it once over SSH with `apt install git`.
+Pressing **Up** again later pulls the newest image, which is how you update.
+The library lives in the `gamemanager-data` Docker volume, so it survives
+updates; back it up as shown under "Backups".
+
+The image package must be public for the server to pull it without a login
+(a one-time setting on GitHub: the package page > Package settings > Danger
+Zone > Change visibility > Public).
 
 ### Home network only
 

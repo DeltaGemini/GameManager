@@ -90,7 +90,9 @@ def test_filters(service):
     lib = service.library
     assert titles(lib, group="retro") == ["Crystal Fathom", "Dungeon Ledger", "Paper Comet"]
     assert titles(lib, sources=["retro"], q="comet") == ["Paper Comet"]
-    assert titles(lib, q="handheld") == ["Dungeon Ledger"]
+    assert titles(lib, q="game boy") == ["Dungeon Ledger"]
+    comet = next(g for g in lib.all_games() if g.title == "Paper Comet")
+    assert (comet.developer, comet.genre, comet.system) == ("Starbit", "Platform", "Super Nintendo")
 
 
 def test_disabled_integration_does_not_sync(service):

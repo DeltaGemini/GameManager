@@ -1,5 +1,12 @@
-{"games": [
-  {"id": "paper-comet", "title": "Paper Comet", "system": "16-bit console", "year": 1994},
-  {"rom_id": "dungeon-ledger", "name": "Dungeon Ledger", "platform": "Handheld", "release_date": "1991-07-01"},
-  {"id": "crystal-fathom", "title": "Crystal Fathom", "system": "32-bit console", "url": "/games/crystal-fathom"}
-]}
+{
+  "snes": {"success": true, "games": [
+    {"path": "./Paper Comet (USA).sfc", "name": "Paper Comet", "releasedate": "19940101T000000", "developer": "Starbit", "genre": "Platform", "rom_exists": true}
+  ]},
+  "gb": {"success": true, "games": [
+    {"path": "./Dungeon Ledger.gb", "name": "Dungeon Ledger", "releasedate": "19910701T000000", "rom_exists": true},
+    {"path": "./Removed Game.gb", "name": "Removed Game", "rom_exists": false}
+  ]},
+  "psx": {"success": true, "games": [
+    {"path": "./Crystal Fathom/Crystal Fathom.m3u", "name": "Crystal Fathom", "releasedate": "19970301T000000", "rom_exists": true}
+  ]}
+}

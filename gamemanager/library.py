@@ -318,13 +318,25 @@ class Library:
         if row:
             game_id = row["id"]
             c.execute(
-                "UPDATE games SET year = COALESCE(year, ?), system = COALESCE(system, ?) WHERE id = ?",
-                (item.year, item.platform, game_id),
+                "UPDATE games SET year = COALESCE(year, ?), system = COALESCE(system, ?), genre = COALESCE(genre, ?), "
+                "developer = COALESCE(developer, ?), description = COALESCE(description, ?) WHERE id = ?",
+                (item.year, item.platform, item.genre, item.developer, item.description, game_id),
             )
         else:
             game_id = c.execute(
-                "INSERT INTO games(title, strict_key, kind, parent_id, year, system) VALUES (?, ?, ?, ?, ?, ?)",
-                (item.title, key, item.kind, parent_id, item.year, item.platform),
+                "INSERT INTO games(title, strict_key, kind, parent_id, year, system, genre, developer, description) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    item.title,
+                    key,
+                    item.kind,
+                    parent_id,
+                    item.year,
+                    item.platform,
+                    item.genre,
+                    item.developer,
+                    item.description,
+                ),
             ).lastrowid
         c.execute(
             "INSERT INTO entries(game_id, source, external_id, title, status, store_url, platform) "
@@ -353,8 +365,8 @@ class Library:
     ) -> None:
         with self.db.tx() as c:
             c.execute(
-                "UPDATE games SET igdb_id = ?, year = COALESCE(year, ?), genre = ?, developer = ?, "
-                "description = ?, cover_url = ?, metadata_at = datetime('now') WHERE id = ?",
+                "UPDATE games SET igdb_id = ?, year = COALESCE(year, ?), genre = COALESCE(?, genre), developer = COALESCE(?, developer), "
+                "description = COALESCE(?, description), cover_url = COALESCE(?, cover_url), metadata_at = datetime('now') WHERE id = ?",
                 (igdb_id, year, genre, developer, description, cover_url, game_id),
             )
             c.execute("DELETE FROM known_dlc WHERE game_id = ?", (game_id,))

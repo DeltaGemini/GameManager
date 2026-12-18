@@ -1,0 +1,13 @@
+{"success": true, "shelves": [
+  {"system": "snes", "full_name": "Super Nintendo", "games": [
+    {"path": "./Paper Comet (Demo).sfc", "name": "Paper Comet", "year": "1994", "rom_exists": true, "has_metadata": true},
+    {"path": "./Lost Entry.sfc", "name": "Lost Entry", "year": "1993", "rom_exists": false, "has_metadata": true}
+  ]},
+  {"system": "gb", "full_name": "Game Boy", "games": [
+    {"path": "./Dungeon Ledger.gb", "name": "Dungeon Ledger", "year": "1991", "rom_exists": true},
+    {"path": "./Unscraped Thing.gb", "name": "Unscraped Thing", "year": null, "rom_exists": true, "has_metadata": false}
+  ]},
+  {"system": "psx", "full_name": "PlayStation", "games": [
+    {"path": "./Crystal Fathom/Crystal Fathom.m3u", "name": "Crystal Fathom", "year": "1997", "rom_exists": true}
+  ]}
+]}

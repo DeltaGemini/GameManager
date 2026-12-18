@@ -1,5 +1,0 @@
-{"games": [
-  {"id": "paper-comet", "title": "Paper Comet", "system": "16-bit console", "year": 1994},
-  {"rom_id": "dungeon-ledger", "name": "Dungeon Ledger", "platform": "Handheld", "release_date": "1991-07-01"},
-  {"id": "crystal-fathom", "title": "Crystal Fathom", "system": "32-bit console", "url": "/games/crystal-fathom"}
-]}

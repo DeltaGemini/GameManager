@@ -88,9 +88,14 @@ def test_filters(service):
     service.sync("steam")
     service.sync("retro")
     lib = service.library
-    assert titles(lib, group="retro") == ["Crystal Fathom", "Dungeon Ledger", "Paper Comet"]
+    assert titles(lib, group="retro") == [
+        "Crystal Fathom",
+        "Dungeon Ledger",
+        "Paper Comet",
+        "Unscraped Thing",
+    ]
     assert titles(lib, sources=["retro"], q="comet") == ["Paper Comet"]
-    assert titles(lib, q="handheld") == ["Dungeon Ledger"]
+    assert titles(lib, q="game boy") == ["Dungeon Ledger", "Unscraped Thing"]
 
 
 def test_disabled_integration_does_not_sync(service):

@@ -1,12 +1,10 @@
-import json
-
 import pytest
 
 from gamemanager.importers.base import ImporterError, ImportOptions
-from gamemanager.importers.retromanager import parse_games
+from gamemanager.importers.retromanager import game_link, parse_shelf
 from gamemanager.metadata.igdb import best_match
 
-from .conftest import FIXTURES
+from .conftest import FIXTURES, RETRO_LOGIN
 
 
 def test_steam_owned_and_wishlist(service):
@@ -48,26 +46,81 @@ def test_steam_missing_credentials(service):
 def test_retromanager_http(service):
     items = service.importer("retro").fetch(ImportOptions())
     titles = {i.title: i for i in items}
-    assert set(titles) == {"Paper Comet", "Dungeon Ledger", "Crystal Fathom"}
-    assert titles["Dungeon Ledger"].year == 1991
-    assert titles["Dungeon Ledger"].platform == "Handheld"
-    assert titles["Paper Comet"].store_url == "http://retromanager.test/games/paper-comet"
-    assert titles["Crystal Fathom"].store_url == "http://retromanager.test/games/crystal-fathom"
+    assert set(titles) == {"Paper Comet", "Dungeon Ledger", "Unscraped Thing", "Crystal Fathom"}
+    comet = titles["Paper Comet"]
+    assert comet.external_id == "snes/Paper Comet (Demo).sfc"
+    assert comet.platform == "Super Nintendo"
+    assert comet.year == 1994
+    assert titles["Unscraped Thing"].year is None
+    # Opens the Library page with the game selected, as RetroManager's own links do
+    assert comet.store_url == "http://retromanager.test/?system=snes&game=.%2FPaper+Comet+%28Demo%29.sfc"
+    assert titles["Crystal Fathom"].store_url == (
+        "http://retromanager.test/?system=psx&game=.%2FCrystal+Fathom%2FCrystal+Fathom.m3u"
+    )
 
 
-def test_retromanager_export_file(service):
+def test_retromanager_skips_entries_without_a_rom(service):
+    titles = {i.title for i in service.importer("retro").fetch(ImportOptions())}
+    assert "Lost Entry" not in titles
+
+
+def test_retromanager_link_round_trips():
+    from urllib.parse import parse_qs, urlsplit
+
+    url = game_link("http://retromanager.test/", "psx", "Crystal Fathom/Crystal Fathom.m3u")
+    query = parse_qs(urlsplit(url).query)
+    assert query == {"system": ["psx"], "game": ["./Crystal Fathom/Crystal Fathom.m3u"]}
+
+
+def test_retromanager_login_needs_a_profile(service):
+    RETRO_LOGIN["on"] = True
+    with pytest.raises(ImporterError) as err:
+        service.importer("retro").fetch(ImportOptions())
+    assert err.value.auth and "RETROMANAGER_PROFILE" in str(err.value)
+
+
+def test_retromanager_login_as_player(service):
+    RETRO_LOGIN["on"] = True
+    service.config.env["RETROMANAGER_PROFILE"] = "Player One"
+    assert len(service.importer("retro").fetch(ImportOptions())) == 4
+
+
+def test_retromanager_login_admin_pin(service):
+    RETRO_LOGIN["on"] = True
+    service.config.env["RETROMANAGER_PROFILE"] = "Admin"
+    service.config.env["RETROMANAGER_PIN"] = "0000"
+    with pytest.raises(ImporterError) as err:
+        service.importer("retro").fetch(ImportOptions())
+    assert err.value.auth and "PIN" in str(err.value)
+    service.config.env["RETROMANAGER_PIN"] = "4242"
+    assert len(service.importer("retro").fetch(ImportOptions())) == 4
+
+
+def test_retromanager_unknown_profile(service):
+    RETRO_LOGIN["on"] = True
+    service.config.env["RETROMANAGER_PROFILE"] = "Nobody"
+    with pytest.raises(ImporterError) as err:
+        service.importer("retro").fetch(ImportOptions())
+    assert err.value.auth
+
+
+def test_retromanager_saved_file(service):
     service.config.env["RETROMANAGER_URL"] = ""
-    service.config.env["RETROMANAGER_EXPORT_FILE"] = str(FIXTURES / "retromanager_games.json")
+    service.config.env["RETROMANAGER_EXPORT_FILE"] = str(FIXTURES / "retromanager_shelf.json")
     items = service.importer("retro").fetch(ImportOptions())
-    assert len(items) == 3
-    assert all(i.store_url is None for i in items if i.title != "Crystal Fathom")
+    assert len(items) == 4
+    assert all(i.store_url is None for i in items)
+    service.config.env["RETROMANAGER_URL"] = "http://retromanager.test"
+    assert all(i.store_url for i in service.importer("retro").fetch(ImportOptions()))
 
 
-def test_retromanager_accepts_plain_list():
-    data = json.loads((FIXTURES / "retromanager_games.json").read_text())["games"]
-    assert len(parse_games(data, "", "")) == 3
+def test_retromanager_rejects_other_json():
     with pytest.raises(ImporterError):
-        parse_games({"unexpected": True}, "", "")
+        parse_shelf({"games": []})
+    with pytest.raises(ImporterError):
+        parse_shelf([])
+    with pytest.raises(ImporterError):
+        parse_shelf({"success": False, "error": "boom"})
 
 
 def test_igdb_best_match():

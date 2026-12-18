@@ -36,10 +36,31 @@ def steam_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+# A made-up RetroManager. RETRO_LOGIN["on"] switches its profile login on, like
+# RetroManager's own: /api/ reads need the rm_profile cookie, a player signs in
+# without a PIN and an admin needs one.
+RETRO_LOGIN = {"on": False}
+RETRO_PROFILES = {"Player One": None, "Admin": "4242"}
+RETRO_COOKIE = "FAKE-signed-profile-cookie"
+
+
 def retro_handler(request: httpx.Request) -> httpx.Response:
-    if request.headers.get("authorization") != f"Bearer {FAKE_SECRET}":
-        return httpx.Response(401)
-    return httpx.Response(200, json=load_fixture("retromanager_games.json"))
+    path = request.url.path
+    if path == "/api/accounts/login" and request.method == "POST":
+        body = json.loads(request.content or b"{}")
+        if body.get("profile") not in RETRO_PROFILES:
+            return httpx.Response(404, json={"success": False, "error": "Unknown profile"})
+        pin = RETRO_PROFILES[body["profile"]]
+        if pin and body.get("pin") != pin:
+            return httpx.Response(403, json={"success": False, "pin_needed": True})
+        return httpx.Response(
+            200, json={"success": True}, headers={"Set-Cookie": f"rm_profile={RETRO_COOKIE}; HttpOnly"}
+        )
+    if RETRO_LOGIN["on"] and f"rm_profile={RETRO_COOKIE}" not in request.headers.get("cookie", ""):
+        return httpx.Response(401, json={"success": False, "error": "Sign in first.", "sign_in": True})
+    if path == "/api/shelf" and request.method == "GET":
+        return httpx.Response(200, json=load_fixture("retromanager_shelf.json"))
+    return httpx.Response(404)
 
 
 def mock_client() -> httpx.Client:
@@ -61,8 +82,14 @@ def env():
         "STEAM_API_KEY": FAKE_SECRET,
         "STEAM_ACCOUNT_ID": FAKE_ACCOUNT,
         "RETROMANAGER_URL": "http://retromanager.test",
-        "RETROMANAGER_TOKEN": FAKE_SECRET,
     }
+
+
+@pytest.fixture(autouse=True)
+def _retro_login_off():
+    RETRO_LOGIN["on"] = False
+    yield
+    RETRO_LOGIN["on"] = False
 
 
 @pytest.fixture

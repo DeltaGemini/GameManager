@@ -1,86 +1,98 @@
 """RetroManager importer (read only).
 
-RetroManager's exact data format is not wired in yet, so this importer is a
-small adapter that accepts a JSON game list from either:
+RetroManager (DeltaGemini/RetroManager) keeps an EmulationStation-style library
+and serves it over a JSON HTTP API on the home network. It has no export file
+and no API tokens. This importer reads one route:
 
-* an HTTP endpoint: RETROMANAGER_URL + RETROMANAGER_GAMES_PATH, with an
-  optional bearer token in RETROMANAGER_TOKEN, or
-* a JSON file exported by RetroManager and mounted into the container:
-  RETROMANAGER_EXPORT_FILE.
+    GET {RETROMANAGER_URL}/api/shelf
 
-The JSON can be a list of games, or an object holding the list under one of
-``games``, ``items``, ``roms``, ``data`` or ``results``. Each game needs an id
-and a title; common alternative field names are accepted (see FIELD_ALIASES).
-Swap ``parse_games`` when RetroManager's real format is known.
+which returns every system with its games in one cached response::
+
+    {"success": true,
+     "shelves": [{"system": "snes", "full_name": "Super Nintendo",
+                  "games": [{"path": "./Game.sfc", "name": "Game",
+                             "year": "1994", "rom_exists": true, ...}]}]}
+
+A game is identified by its system folder plus its ROM path (``./`` removed),
+which is also how RetroManager itself names games. Entries whose ROM file is
+missing (``rom_exists: false``) are not owned games and are skipped.
+
+Login: RetroManager's profiles are off by default, and then every read is
+open. If login is switched on, set RETROMANAGER_PROFILE to a profile name
+(a "player" profile is enough and needs no PIN; an admin also needs
+RETROMANAGER_PIN). The importer signs in with POST /api/accounts/login and
+sends the ``rm_profile`` cookie it gets back.
+
+Links open the game in RetroManager's Library page, the same way RetroManager's
+own pages link to a game: ``{base}/?system=<system>&game=./<rom path>``.
+
+Instead of the address, RETROMANAGER_EXPORT_FILE can point at a saved copy of
+the /api/shelf response (for example ``curl <address>/api/shelf > shelf.json``)
+mounted into the container. Links then need RETROMANAGER_URL set as well.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
 from .base import Credential, ImportedItem, Importer, ImporterError, ImportOptions
 
-LIST_KEYS = ("games", "items", "roms", "data", "results")
-FIELD_ALIASES = {
-    "id": ("id", "game_id", "rom_id", "slug", "path", "file"),
-    "title": ("title", "name", "game", "display_name"),
-    "system": ("system", "platform", "console", "system_name"),
-    "year": ("year", "release_year", "released", "releasedate", "release_date"),
-    "url": ("url", "link", "href"),
-}
+SHELF_PATH = "/api/shelf"
+LOGIN_PATH = "/api/accounts/login"
+COOKIE = "rm_profile"
 
 
-def _pick(game: dict[str, Any], field: str) -> Any:
-    for name in FIELD_ALIASES[field]:
-        value = game.get(name)
-        if value not in (None, ""):
-            return value
-    return None
+def _rom(path: str) -> str:
+    """RetroManager's ROM paths start with './' in gamelists; ids and links drop it."""
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
+def game_link(base: str, system: str, rom: str) -> str:
+    """The RetroManager Library page with this game open."""
+    return f"{base.rstrip('/')}/?{urlencode({'system': system, 'game': f'./{rom}'})}"
 
 
 def _year(value: Any) -> int | None:
-    if value is None:
-        return None
-    m = re.search(r"(19|20)\d{2}", str(value))
-    return int(m.group(0)) if m else None
+    text = str(value or "")[:4]
+    return int(text) if text.isdigit() and 1950 <= int(text) <= 2100 else None
 
 
-def parse_games(data: Any, link_template: str, base_url: str) -> list[ImportedItem]:
-    if isinstance(data, dict):
-        for key in LIST_KEYS:
-            if isinstance(data.get(key), list):
-                data = data[key]
-                break
-    if not isinstance(data, list):
-        raise ImporterError("RetroManager data is not a list of games.")
+def parse_shelf(data: Any, base_url: str = "") -> list[ImportedItem]:
+    """Turn RetroManager's /api/shelf response into ImportedItems."""
+    if not isinstance(data, dict) or not isinstance(data.get("shelves"), list):
+        if isinstance(data, dict) and data.get("success") is False:
+            raise ImporterError("RetroManager could not list its games.")
+        raise ImporterError("RetroManager's answer is not its /api/shelf game list.")
     items: list[ImportedItem] = []
-    for game in data:
-        if not isinstance(game, dict):
+    for shelf in data["shelves"]:
+        if not isinstance(shelf, dict):
             continue
-        title = _pick(game, "title")
-        ident = _pick(game, "id") or title
-        if not title or not ident:
+        system = str(shelf.get("system") or "").strip()
+        if not system:
             continue
-        system = _pick(game, "system")
-        system_text = str(system) if system else ""
-        url = _pick(game, "url")
-        if url and base_url and str(url).startswith("/"):
-            url = base_url.rstrip("/") + str(url)
-        if not url and link_template and base_url:
-            url = link_template.format(base=base_url.rstrip("/"), id=ident, system=system_text)
-        items.append(
-            ImportedItem(
-                external_id=f"{system_text}:{ident}" if system_text else str(ident),
-                title=str(title),
-                platform=system_text or None,
-                year=_year(_pick(game, "year")),
-                store_url=str(url) if url else None,
+        platform = str(shelf.get("full_name") or system)
+        for game in shelf.get("games") or []:
+            if not isinstance(game, dict) or game.get("rom_exists") is False:
+                continue
+            rom = _rom(str(game.get("path") or "").strip())
+            title = str(game.get("name") or "").strip()
+            if not rom or not title:
+                continue
+            items.append(
+                ImportedItem(
+                    external_id=f"{system}/{rom}",
+                    title=title,
+                    platform=platform,
+                    year=_year(game.get("year") or game.get("releasedate")),
+                    store_url=game_link(base_url, system, rom) if base_url else None,
+                )
             )
-        )
     return items
 
 
@@ -90,11 +102,14 @@ class RetroManagerImporter(Importer):
     group = "retro"
     short = "RETRO"
     color = "#F5B544"
-    method = "Reads RetroManager's game list on the home network, or a JSON export of it. Read only."
+    method = "Reads RetroManager's game list (its /api/shelf route) on the home network. Read only."
     credentials = (
         Credential("RetroManager address", "RETROMANAGER_URL", optional=True),
-        Credential("Read-only token", "RETROMANAGER_TOKEN", optional=True),
-        Credential("Export file path (instead of the address)", "RETROMANAGER_EXPORT_FILE", optional=True),
+        Credential("Profile to sign in as (only if login is on)", "RETROMANAGER_PROFILE", optional=True),
+        Credential("PIN (only for an admin profile)", "RETROMANAGER_PIN", optional=True),
+        Credential(
+            "Saved /api/shelf file (instead of the address)", "RETROMANAGER_EXPORT_FILE", optional=True
+        ),
     )
 
     def is_configured(self) -> bool:
@@ -104,28 +119,54 @@ class RetroManagerImporter(Importer):
         return [] if self.is_configured() else ["RETROMANAGER_URL or RETROMANAGER_EXPORT_FILE"]
 
     def fetch(self, options: ImportOptions) -> list[ImportedItem]:
-        base = self.config.secret("RETROMANAGER_URL")
-        template = self.config.env.get("RETROMANAGER_LINK_TEMPLATE", "{base}/games/{id}")
-        if base:
-            data = self._fetch_http(base)
-        elif self.config.has("RETROMANAGER_EXPORT_FILE"):
+        base = self.config.secret("RETROMANAGER_URL").rstrip("/")
+        if self.config.has("RETROMANAGER_EXPORT_FILE"):
             data = self._read_file(self.config.secret("RETROMANAGER_EXPORT_FILE"))
+        elif base:
+            data = self._fetch_http(base)
         else:
             raise ImporterError("Set RETROMANAGER_URL or RETROMANAGER_EXPORT_FILE.", auth=True)
-        return parse_games(data, template, base)
+        return parse_shelf(data, base)
 
-    def _fetch_http(self, base: str) -> Any:
-        path = self.config.env.get("RETROMANAGER_GAMES_PATH", "/api/games")
+    def _get(self, url: str, cookie: str = "") -> httpx.Response:
         headers = {"Accept": "application/json"}
-        token = self.config.secret("RETROMANAGER_TOKEN")
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
+        if cookie:
+            headers["Cookie"] = f"{COOKIE}={cookie}"
         try:
-            resp = self.client.get(base.rstrip("/") + path, headers=headers)
+            return self.client.get(url, headers=headers)
         except httpx.HTTPError as exc:
             raise ImporterError(f"Could not reach RetroManager: {type(exc).__name__}") from None
+
+    def _sign_in(self, base: str) -> str:
+        profile = self.config.secret("RETROMANAGER_PROFILE")
+        if not profile:
+            raise ImporterError(
+                "RetroManager has login switched on. Set RETROMANAGER_PROFILE to a profile to read as.",
+                auth=True,
+            )
+        body = {"profile": profile, "pin": self.config.secret("RETROMANAGER_PIN")}
+        try:
+            resp = self.client.post(base + LOGIN_PATH, json=body, headers={"Accept": "application/json"})
+        except httpx.HTTPError as exc:
+            raise ImporterError(f"Could not reach RetroManager: {type(exc).__name__}") from None
+        if resp.status_code == 404:
+            raise ImporterError("RetroManager does not know the profile in RETROMANAGER_PROFILE.", auth=True)
+        if resp.status_code == 403:
+            raise ImporterError(
+                "RetroManager wants the right PIN in RETROMANAGER_PIN for that profile.", auth=True
+            )
+        token = resp.cookies.get(COOKIE)
+        if resp.status_code >= 400 or not token:
+            raise ImporterError(f"RetroManager sign-in failed (HTTP {resp.status_code}).", auth=True)
+        return token
+
+    def _fetch_http(self, base: str) -> Any:
+        url = base + SHELF_PATH
+        resp = self._get(url)
+        if resp.status_code == 401:
+            resp = self._get(url, cookie=self._sign_in(base))
         if resp.status_code in (401, 403):
-            raise ImporterError("RetroManager rejected the token.", auth=True)
+            raise ImporterError("RetroManager refused to list its games for that profile.", auth=True)
         if resp.status_code >= 400:
             raise ImporterError(f"RetroManager answered HTTP {resp.status_code}.")
         try:
@@ -139,6 +180,6 @@ class RetroManagerImporter(Importer):
             with open(path, encoding="utf-8") as fh:
                 return json.load(fh)
         except FileNotFoundError:
-            raise ImporterError("The RetroManager export file was not found.") from None
+            raise ImporterError("The saved RetroManager game list was not found.") from None
         except (OSError, ValueError):
-            raise ImporterError("The RetroManager export file could not be read as JSON.") from None
+            raise ImporterError("The saved RetroManager game list could not be read as JSON.") from None

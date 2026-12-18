@@ -14,8 +14,9 @@ services:
       - "${GM_BIND_ADDRESS:-127.0.0.1}:${GM_PORT:-8080}:8080"
     volumes:
       - gamemanager-data:/data
-      # Optional: a RetroManager JSON export, read only.
-      # - /path/on/server/retromanager-export.json:/import/retromanager.json:ro
+      # Optional: a saved copy of RetroManager's /api/shelf list, read only
+      # (only needed instead of RETROMANAGER_URL).
+      # - /path/on/server/retromanager-shelf.json:/import/retromanager.json:ro
     read_only: true
     tmpfs:
       - /tmp

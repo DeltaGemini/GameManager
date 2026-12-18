@@ -29,7 +29,7 @@ to each store page and to the matching RetroManager entry, and answers
 | Integration | Phase 1 | How |
 | --- | --- | --- |
 | Steam | Automatic | Official Steam Web API (owned games and wishlist) |
-| RetroManager | Automatic | Read-only JSON from RetroManager, or a JSON export file |
+| RetroManager | Automatic | Read-only, from RetroManager's `/api/shelf` route (or a saved copy of it) |
 | IGDB metadata | Automatic, off by default | Covers, descriptions, years, developers, DLC lists |
 | Nintendo Switch | Manual entries | Nintendo has no API |
 | Epic, GOG, PlayStation, Xbox | Manual entries for now | Importers planned |
@@ -87,7 +87,7 @@ You need Docker with the Compose plugin on the server.
    - `GM_BIND_ADDRESS`: the server's address on your home network. Leave it as
      `127.0.0.1` for a first test on the server itself.
    - `STEAM_API_KEY` and `STEAM_ACCOUNT_ID` (see "Steam" below).
-   - `RETROMANAGER_URL` (and `RETROMANAGER_TOKEN` if it needs one), or
+   - `RETROMANAGER_URL` (and `RETROMANAGER_PROFILE` if its login is on), or
      `RETROMANAGER_EXPORT_FILE` (see "RetroManager" below).
    - Optionally `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` for covers.
 
@@ -152,18 +152,27 @@ still appear as "not owned". Wishlisted DLC is shown under its base game.
 
 ### RetroManager
 
-The importer reads a JSON list of games, read only, from either:
+GameManager reads RetroManager's library over its HTTP API, read only. It
+calls one route, `GET /api/shelf`, which RetroManager already serves for its
+Bookcase page: every system with its games in one cached response. Nothing in
+RetroManager needs changing.
 
-- `RETROMANAGER_URL` + `RETROMANAGER_GAMES_PATH` (default `/api/games`), with
-  an optional bearer token in `RETROMANAGER_TOKEN`; or
-- a JSON export mounted into the container: uncomment the volume line in
-  `docker-compose.yml` and set `RETROMANAGER_EXPORT_FILE=/import/retromanager.json`.
-
-The JSON can be a list, or an object with the list under `games`, `items`,
-`roms`, `data` or `results`. Each game needs an id and a title; `system`,
-`year` and `url` are optional (common alternative field names are accepted,
-see `gamemanager/importers/retromanager.py`). Links to each game use the
-game's `url`, or `RETROMANAGER_LINK_TEMPLATE` (default `{base}/games/{id}`).
+- `RETROMANAGER_URL`: RetroManager's address on the home network (it serves on
+  port 5000 by default).
+- RetroManager has no API tokens. If its profile login is switched on, set
+  `RETROMANAGER_PROFILE` to a profile to read as. A player profile is enough
+  and needs no PIN; an admin profile also needs `RETROMANAGER_PIN`. GameManager
+  signs in with `POST /api/accounts/login` and sends the session cookie it gets.
+- Each game is identified by its system folder and ROM path, as in RetroManager
+  (for example `snes/Some Game.sfc`). Entries whose ROM file is missing are
+  skipped. The platform shown is RetroManager's full system name.
+- "Open in RetroManager" opens RetroManager's Library page with that game
+  selected: `<address>/?system=<system>&game=./<rom path>`, the same link
+  RetroManager's own pages use.
+- If GameManager should not call RetroManager directly, save the list instead
+  (`curl <address>/api/shelf > retromanager-shelf.json`), mount it read only (see
+  `docker-compose.yml`) and set `RETROMANAGER_EXPORT_FILE=/import/retromanager.json`.
+  Keep `RETROMANAGER_URL` set as well if you want the links.
 
 ### IGDB metadata
 

@@ -10,6 +10,7 @@ import sys
 
 from gamemanager.db import Database
 from gamemanager.importers.base import ImportedItem
+from gamemanager.importers.retromanager import game_link
 from gamemanager.library import Library
 
 STEAM = [
@@ -28,10 +29,10 @@ STEAM_DLC = [
     ("2002", "Last Ember Keep: Embers of the North", "1012"),
 ]
 RETRO = [
-    ("snes:paper-comet", "Paper Comet", "16-bit console", 1994),
-    ("gb:dungeon-ledger", "Dungeon Ledger", "Handheld", 1991),
-    ("psx:crystal-fathom", "Crystal Fathom", "32-bit console", 1997),
-    ("nes:pixel-brigade", "Pixel Brigade", "8-bit console", 1989),
+    ("snes/Paper Comet.sfc", "Paper Comet", "Super Nintendo", 1994),
+    ("gb/Dungeon Ledger.gb", "Dungeon Ledger", "Game Boy", 1991),
+    ("psx/Crystal Fathom/Crystal Fathom.m3u", "Crystal Fathom", "PlayStation", 1997),
+    ("nes/Pixel Brigade.nes", "Pixel Brigade", "NES", 1989),
 ]
 MANUAL = [
     ("Hollow Lantern", "switch"),
@@ -55,7 +56,11 @@ def main(path: str) -> None:
         "retro",
         [
             ImportedItem(
-                i, t, platform=s, year=y, store_url=f"https://retromanager.example.invalid/games/{i}"
+                i,
+                t,
+                platform=s,
+                year=y,
+                store_url=game_link("https://retromanager.example.invalid", *i.split("/", 1)),
             )
             for i, t, s, y in RETRO
         ],

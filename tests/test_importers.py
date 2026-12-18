@@ -1,9 +1,11 @@
 import pytest
 
 from gamemanager.importers.base import ImporterError, ImportOptions
-from gamemanager.importers.retromanager import parse_export
+from gamemanager.importers.retromanager import base_address, parse_export
+from gamemanager.importers.steam import STEAM64_BASE, parse_account
 from gamemanager.metadata.igdb import best_match
 
+from . import conftest
 from .conftest import FIXTURES
 
 
@@ -101,3 +103,76 @@ def test_igdb_best_match():
     assert meta.cover_url.endswith("/abc123.jpg")
     assert ("The Deep Choir", "Expansion") in meta.dlc
     assert best_match("Completely Different", results) is None
+
+
+def test_parse_account_forms():
+    # Every form of the same made-up account: STEAM64_BASE + 22202.
+    acct = str(STEAM64_BASE + 22202)
+    assert parse_account(acct) == (acct, None)
+    assert parse_account(f"https://steamcommunity.com/profiles/{acct}/") == (acct, None)
+    assert parse_account("STEAM_0:0:11101") == (acct, None)
+    assert parse_account("[U:1:22202]") == (acct, None)
+    assert parse_account("22202") == (acct, None)
+    assert parse_account("https://steamcommunity.com/id/fictional-player") == (None, "fictional-player")
+    assert parse_account("fictional-player") == (None, "fictional-player")
+    assert parse_account("not a steam id!") == (None, None)
+
+
+def test_steam_vanity_name_is_resolved(service):
+    service.config.env["STEAM_ACCOUNT_ID"] = "https://steamcommunity.com/id/fictional-player/"
+    items = service.importer("steam").fetch(ImportOptions(wishlist=False))
+    assert len(items) == 4
+
+
+def test_steam_unknown_vanity_name(service):
+    service.config.env["STEAM_ACCOUNT_ID"] = "nobody-by-this-name"
+    with pytest.raises(ImporterError) as exc:
+        service.importer("steam").fetch(ImportOptions())
+    assert exc.value.auth and "STEAM_ACCOUNT_ID" in str(exc.value)
+
+
+def test_steam_400_explains_account_id(service):
+    service.config.env["STEAM_ACCOUNT_ID"] = str(STEAM64_BASE + 99)
+    with pytest.raises(ImporterError) as exc:
+        service.importer("steam").fetch(ImportOptions())
+    assert "HTTP 400" in str(exc.value) and "STEAM_ACCOUNT_ID" in str(exc.value)
+    assert conftest.FAKE_SECRET not in str(exc.value)
+
+
+def test_steam_quoted_values_work(service):
+    service.config.env["STEAM_API_KEY"] = f'"{conftest.FAKE_SECRET}"'
+    service.config.env["STEAM_ACCOUNT_ID"] = f"'{conftest.FAKE_ACCOUNT}' "
+    assert len(service.importer("steam").fetch(ImportOptions(wishlist=False))) == 4
+
+
+def test_steam_wishlist_failure_keeps_owned_games(service, monkeypatch):
+    monkeypatch.setattr(conftest, "STEAM_WISHLIST_BROKEN", True)
+    ok, msg = service.sync("steam")
+    assert ok
+    assert "Wishlist skipped" in msg
+    assert len(service.library.all_games()) == 4
+
+
+def test_retromanager_base_address():
+    assert base_address("http://retromanager.test:5000/shelf?x=1") == "http://retromanager.test:5000"
+    assert base_address("retromanager.test:5000") == "http://retromanager.test:5000"
+    assert base_address("  ") == ""
+
+
+def test_retromanager_url_with_page_path_still_works(service):
+    service.config.env["RETROMANAGER_URL"] = "http://retromanager.test/shelf"
+    assert len(service.importer("retro").fetch(ImportOptions())) == 3
+
+
+def test_retromanager_web_page_explained(service):
+    service.config.env["RETROMANAGER_URL"] = "http://webpage.test:8080"
+    with pytest.raises(ImporterError) as exc:
+        service.importer("retro").fetch(ImportOptions())
+    assert "web page" in str(exc.value) and "RETROMANAGER_URL" in str(exc.value)
+
+
+def test_retromanager_redirect_explained(service):
+    service.config.env["RETROMANAGER_URL"] = "http://redirect.test"
+    with pytest.raises(ImporterError) as exc:
+        service.importer("retro").fetch(ImportOptions())
+    assert "redirects" in str(exc.value)

@@ -174,8 +174,9 @@ Keep backups on the server or your own storage, never in this repository.
 ### Steam
 
 1. Create a Web API key at <https://steamcommunity.com/dev/apikey>.
-2. Find your 17-digit Steam account number (shown on your profile URL or by
-   any SteamID lookup).
+2. For `STEAM_ACCOUNT_ID`, use your 17-digit Steam account number, your
+   profile address, or your custom profile name. GameManager works out the
+   number from any of these.
 3. In Steam, Profile → Privacy Settings, set **Game details** so the API can
    read it: set it to Public.
 4. Put both in `.env` as `STEAM_API_KEY` and `STEAM_ACCOUNT_ID`.
@@ -203,7 +204,8 @@ RetroManager (`<address>/?system=<system>&game=<rom path>`).
   `system`, `path` and `name`.
 
 If both apps run on the same server, `localhost` inside the GameManager
-container means the container itself, so use the server's address.
+container means the container itself, so use the server's address. Give only
+the address and port: anything after it (such as `/shelf`) is ignored.
 
 ### IGDB metadata
 

@@ -25,7 +25,11 @@ class Config:
 
     def secret(self, name: str) -> str:
         """Return a secret value for use by an importer. Never render this."""
-        return self.env.get(name, "").strip()
+        value = self.env.get(name, "").strip()
+        # Values pasted with quotes around them (KEY="value") keep the quotes in some env editors.
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1].strip()
+        return value
 
     def has(self, name: str) -> bool:
         return bool(self.secret(name))

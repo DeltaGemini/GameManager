@@ -105,6 +105,26 @@ To update later: `git pull && docker compose up -d --build`. The library is
 kept in the `gamemanager-data` volume across rebuilds. After changing `.env`,
 run `docker compose up -d` so the container picks up the new values.
 
+### On openmediavault (Compose plugin)
+
+`deploy/omv/gamemanager.yml` is ready for the openmediavault Compose plugin.
+It builds the image on the server straight from this repository's `main`
+branch, so there is nothing to clone.
+
+1. Services > Compose > Files > **Add**. Name it `gamemanager`.
+2. Paste `deploy/omv/gamemanager.yml` into the **Compose** box.
+3. Paste `deploy/omv/gamemanager.env.example` into the **Environment** box and
+   fill in the values. `GM_BIND_ADDRESS` (the server's home-network address,
+   from Network > Interfaces) is required.
+4. Save, select the file and press **Up**. The first build takes a few
+   minutes.
+5. Open `http://<server-address>:<GM_PORT>` from a device on your home network.
+
+Pressing **Up** again later rebuilds from the latest `main`, which is how you
+update. The library lives in the `gamemanager-data` Docker volume, so it
+survives rebuilds; back it up as shown under "Backups". If the build fails
+saying git is missing, install it once over SSH with `apt install git`.
+
 ### Home network only
 
 GameManager has no login, so it must not be reachable from the internet.

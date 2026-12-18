@@ -1,0 +1,4 @@
+{"games": [
+  {"system": "snes", "system_name": "Super Nintendo", "path": "./Paper Comet (USA).sfc", "name": "Paper Comet", "releasedate": "19940101T000000"},
+  {"system": "gb", "path": "./Dungeon Ledger.gb", "title": "Dungeon Ledger", "year": 1991}
+]}

@@ -36,10 +36,28 @@ def steam_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+FAKE_PROFILE = "player-one"
+FAKE_COOKIE = "signed-test-cookie"
+
+
 def retro_handler(request: httpx.Request) -> httpx.Response:
-    if request.headers.get("authorization") != f"Bearer {FAKE_SECRET}":
-        return httpx.Response(401)
-    return httpx.Response(200, json=load_fixture("retromanager_games.json"))
+    """Mimics RetroManager with login switched on."""
+    path = request.url.path
+    if path == "/api/accounts/login" and request.method == "POST":
+        if json.loads(request.content).get("profile") != FAKE_PROFILE:
+            return httpx.Response(404, json={"success": False, "error": "Unknown profile"})
+        return httpx.Response(
+            200, json={"success": True}, headers={"set-cookie": f"rm_profile={FAKE_COOKIE}; HttpOnly; Path=/"}
+        )
+    if f"rm_profile={FAKE_COOKIE}" not in request.headers.get("cookie", ""):
+        return httpx.Response(401, json={"success": False, "error": "Sign in first.", "sign_in": True})
+    if path == "/api/systems":
+        return httpx.Response(200, json=load_fixture("retromanager_systems.json"))
+    games = load_fixture("retromanager_games.json")
+    parts = path.split("/")
+    if len(parts) == 5 and parts[1:3] == ["api", "systems"] and parts[4] == "games" and parts[3] in games:
+        return httpx.Response(200, json=games[parts[3]])
+    return httpx.Response(404, json={"success": False})
 
 
 def mock_client() -> httpx.Client:
@@ -61,7 +79,7 @@ def env():
         "STEAM_API_KEY": FAKE_SECRET,
         "STEAM_ACCOUNT_ID": FAKE_ACCOUNT,
         "RETROMANAGER_URL": "http://retromanager.test",
-        "RETROMANAGER_TOKEN": FAKE_SECRET,
+        "RETROMANAGER_PROFILE": FAKE_PROFILE,
     }
 
 

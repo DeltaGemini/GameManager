@@ -36,6 +36,9 @@ class ImportedItem:
     store_url: str | None = None
     platform: str | None = None  # e.g. a console or retro system name
     year: int | None = None
+    genre: str | None = None
+    developer: str | None = None
+    description: str | None = None
 
 
 @dataclass(frozen=True)

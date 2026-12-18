@@ -1,0 +1,5 @@
+{"response": {"items": [
+  {"appid": 910010, "priority": 1, "date_added": 1700000000},
+  {"appid": 910011, "priority": 2, "date_added": 1700000100},
+  {"appid": 910002, "priority": 3, "date_added": 1700000200}
+]}}

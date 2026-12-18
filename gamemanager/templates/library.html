@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, cover with context %}
+{% block title %}Library · GameManager{% endblock %}
+{% block content %}
+<section aria-label="Library">
+  <div class="headrow">
+    <div>
+      <h1>Your library</h1>
+      <p class="muted">{{ summary.owned }} games owned across {{ summary.sources }} sources · {{ summary.wish }} on wishlists · showing {{ summary.shown }}</p>
+    </div>
+  </div>
+
+  <form class="panel filters" method="get" action="/">
+    <input type="hidden" name="own" value="{{ own }}">
+    <input type="hidden" name="group" value="{{ group }}">
+    {% for s in src_sel %}<input type="hidden" name="src" value="{{ s }}">{% endfor %}
+    <div class="searchrow">
+      <label class="search">
+        <span class="sr-only">Search games</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        <input type="search" name="q" value="{{ q }}" placeholder="Search title, genre, developer or system">
+      </label>
+      <label class="sortsel">Sort
+        <select name="sort" data-autosubmit>
+          <option value="title"{% if sort == 'title' %} selected{% endif %}>Title A to Z</option>
+          <option value="year"{% if sort == 'year' %} selected{% endif %}>Newest release</option>
+          <option value="sources"{% if sort == 'sources' %} selected{% endif %}>Most copies owned</option>
+        </select>
+      </label>
+      <button class="btn" type="submit">Search</button>
+    </div>
+    <div class="chiprow">
+      <span class="rowlabel">SHOW</span>
+      {% for k, label, href in own_chips %}<a class="chip{% if own == k %} on{% endif %}" href="{{ href }}"{% if own == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+      <span class="sep"></span>
+      {% for k, label, href in group_chips %}<a class="chip{% if group == k %} on{% endif %}" href="{{ href }}"{% if group == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+    </div>
+    <div class="chiprow">
+      <span class="rowlabel">SOURCE</span>
+      {% for c in src_chips %}{% if c.present or c.on %}
+      <a class="chip{% if c.on %} on{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}><span class="sq src-{{ c.key }}"></span>{{ src(c.key).label }}<span class="mono muted">{{ c.count }}</span></a>
+      {% endif %}{% endfor %}
+      {% if has_filters %}<a class="linkbtn" href="/">Clear filters</a>{% endif %}
+    </div>
+  </form>
+
+  {% if empty_library %}
+  <div class="empty">
+    <p>Your library is empty.</p>
+    <p class="muted">Add your Steam or RetroManager details to the server env file, then sync, or add a game by hand.</p>
+    <a class="btn primary" href="/sync">Go to Sync</a>
+  </div>
+  {% elif not tiles %}
+  <div class="empty">
+    <p>Nothing matches those filters.</p>
+    <a class="btn" href="/check?q={{ q|urlencode }}">Ask “Do I own it?” instead</a>
+  </div>
+  {% endif %}
+
+  <div class="grid">
+    {% for t in tiles %}
+    <a class="tile{% if t.game.wishlist_only %} wish{% endif %}" href="/game/{{ t.game.id }}" aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+      <div class="covwrap">
+        {{ cover(t.game, t.pal, t.kind_label) }}
+        {% if t.game.wishlist_only %}<span class="flag outline">WISHLIST</span>{% elif t.copies > 1 %}<span class="flag">x{{ t.copies }}</span>{% endif %}
+      </div>
+      <div class="tile-title">{{ t.game.title }}</div>
+      <div class="badges">
+        {% for s in t.game.sources %}{{ badge(s) }}{% endfor %}
+        {% if t.dlc %}<span class="badge light">+{{ t.dlc }} DLC</span>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

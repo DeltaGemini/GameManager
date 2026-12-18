@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Do I own it? · GameManager{% endblock %}
+{% block content %}
+<section aria-label="Do I own it" class="check">
+  <h1 class="big">Do I own this?</h1>
+  <p class="muted">Type a title while you shop. Checks every store, console and RetroManager at once, and ignores edition names.</p>
+  <form method="get" action="/check" id="check-form">
+    <label><span class="sr-only">Game title</span>
+      <input class="bigsearch" type="search" name="q" value="{{ result.query }}" placeholder="Game title" autocomplete="off" autofocus id="check-input">
+    </label>
+  </form>
+  <div id="check-results" aria-live="polite">
+    {% for h in result.hits %}
+    <a class="hit {% if h.owned %}yes{% else %}wish{% endif %}" href="/game/{{ h.id }}">
+      <span class="hit-icon" aria-hidden="true">{% if h.owned %}✓{% else %}★{% endif %}</span>
+      <span class="stack"><span class="hit-head">{% if h.owned %}Yes, you own {{ h.title }}{% else %}Not owned yet: {{ h.title }}{% endif %}</span>
+      <span class="hit-detail">{% if h.owned %}On {{ h.sources|join(', ') }}{% if h.copies > 1 %}. You have {{ h.copies }} copies{% endif %}.{% else %}It is on your {{ h.sources|join(', ') }} wishlist.{% endif %}</span></span>
+    </a>
+    {% endfor %}
+    {% if result.none %}
+    <div class="hit no"><span class="hit-icon" aria-hidden="true">✕</span><span class="stack"><span class="hit-head">Not in your collection</span><span class="hit-detail">Nothing in any store, console or RetroManager matches “{{ result.query }}”.</span></span></div>
+    {% if result.suggest %}
+    <p class="muted">Did you mean</p>
+    <div class="chiprow">{% for s in result.suggest %}<a class="chip" href="/game/{{ s.id }}">{{ s.title }}</a>{% endfor %}</div>
+    {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

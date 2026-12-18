@@ -1,0 +1,371 @@
+"""Library queries and the rules for applying an import to the database."""
+
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from dataclasses import dataclass, field
+
+from .db import Database
+from .importers import SOURCE_ORDER, source_info
+from .importers.base import ImportedItem
+from .matching import duplicate_reason, levenshtein, loose_key, matches_query, strict_key
+
+MANUAL_PREFIX = "manual:"
+
+
+@dataclass
+class ApplyResult:
+    added: int = 0
+    updated: int = 0
+    removed: int = 0
+
+
+@dataclass
+class Game:
+    id: int
+    title: str
+    kind: str
+    parent_id: int | None
+    year: int | None
+    genre: str | None
+    developer: str | None
+    description: str | None
+    cover_url: str | None
+    system: str | None
+    entries: list[dict] = field(default_factory=list)
+
+    @property
+    def sources(self) -> list[str]:
+        seen: list[str] = []
+        for e in self.entries:
+            if e["source"] not in seen:
+                seen.append(e["source"])
+        return sorted(seen, key=lambda s: SOURCE_ORDER.index(s) if s in SOURCE_ORDER else 99)
+
+    @property
+    def owned_sources(self) -> list[str]:
+        return [
+            s for s in self.sources if any(e["source"] == s and e["status"] == "owned" for e in self.entries)
+        ]
+
+    @property
+    def owned(self) -> bool:
+        return any(e["status"] == "owned" for e in self.entries)
+
+    @property
+    def wishlist_only(self) -> bool:
+        return bool(self.entries) and not self.owned
+
+    @property
+    def groups(self) -> set[str]:
+        return {source_info(s)["group"] for s in self.sources}
+
+
+def _game_from_row(row: sqlite3.Row) -> Game:
+    return Game(
+        id=row["id"],
+        title=row["title"],
+        kind=row["kind"],
+        parent_id=row["parent_id"],
+        year=row["year"],
+        genre=row["genre"],
+        developer=row["developer"],
+        description=row["description"],
+        cover_url=row["cover_url"],
+        system=row["system"],
+    )
+
+
+class Library:
+    def __init__(self, db: Database):
+        self.db = db
+
+    # ------------------------------------------------------------------ reads
+    def all_games(self, kind: str | None = "game") -> list[Game]:
+        sql = "SELECT * FROM games" + (" WHERE kind = ?" if kind else "")
+        games = {r["id"]: _game_from_row(r) for r in self.db.query(sql, (kind,) if kind else ())}
+        for e in self.db.query("SELECT * FROM entries ORDER BY source, id"):
+            if e["game_id"] in games:
+                games[e["game_id"]].entries.append(dict(e))
+        return [g for g in games.values() if g.entries]
+
+    def get(self, game_id: int) -> Game | None:
+        row = self.db.one("SELECT * FROM games WHERE id = ?", (game_id,))
+        if row is None:
+            return None
+        game = _game_from_row(row)
+        game.entries = [
+            dict(e) for e in self.db.query("SELECT * FROM entries WHERE game_id = ? ORDER BY id", (game_id,))
+        ]
+        return game
+
+    def dlc_for(self, game_id: int) -> list[dict]:
+        """Owned or wishlisted DLC from importers, plus DLC known from metadata."""
+        out: list[dict] = []
+        seen: set[str] = set()
+        for row in self.db.query(
+            "SELECT * FROM games WHERE parent_id = ? AND kind = 'dlc' ORDER BY title", (game_id,)
+        ):
+            dlc = self.get(row["id"])
+            if dlc is None or not dlc.entries:
+                continue
+            seen.add(strict_key(dlc.title))
+            out.append(
+                {
+                    "name": dlc.title,
+                    "kind": "DLC",
+                    "owned": dlc.owned,
+                    "wishlist": dlc.wishlist_only,
+                    "sources": dlc.sources,
+                }
+            )
+        for row in self.db.query("SELECT * FROM known_dlc WHERE game_id = ? ORDER BY name", (game_id,)):
+            if strict_key(row["name"]) in seen:
+                continue
+            out.append(
+                {"name": row["name"], "kind": row["kind"], "owned": False, "wishlist": False, "sources": []}
+            )
+        return out
+
+    def dlc_counts(self) -> dict[int, int]:
+        counts: dict[int, int] = {}
+        for row in self.db.query(
+            "SELECT g.parent_id AS pid, COUNT(DISTINCT g.id) AS n FROM games g JOIN entries e ON e.game_id = g.id "
+            "WHERE g.kind = 'dlc' AND g.parent_id IS NOT NULL AND e.status = 'owned' GROUP BY g.parent_id"
+        ):
+            counts[row["pid"]] = row["n"]
+        return counts
+
+    def search(
+        self,
+        games: list[Game],
+        *,
+        q: str = "",
+        own: str = "owned",
+        group: str = "all",
+        sources: list[str] | None = None,
+        sort: str = "title",
+    ) -> list[Game]:
+        out = []
+        for g in games:
+            if own == "owned" and not g.owned:
+                continue
+            if own == "wish" and not g.wishlist_only:
+                continue
+            if group != "all" and group not in g.groups:
+                continue
+            if sources and not any(s in g.sources for s in sources):
+                continue
+            if q and not matches_query(q, g.title, g.genre or "", g.developer or "", g.system or ""):
+                continue
+            out.append(g)
+        if sort == "year":
+            out.sort(key=lambda g: (-(g.year or 0), g.title.lower()))
+        elif sort == "sources":
+            out.sort(key=lambda g: (-len(g.sources), g.title.lower()))
+        else:
+            out.sort(key=lambda g: strict_key(g.title))
+        return out
+
+    def check(self, query: str) -> tuple[list[Game], list[Game]]:
+        """'Do I own it?': matches ignoring edition names, plus 'did you mean' suggestions."""
+        key = loose_key(query) or strict_key(query)
+        if len(key) < 2:
+            return [], []
+        games = self.all_games()
+        hits = [
+            g
+            for g in games
+            if key in loose_key(g.title)
+            or (len(key) >= 4 and loose_key(g.title) and loose_key(g.title) in key)
+        ]
+        hits.sort(key=lambda g: (not g.owned, g.title.lower()))
+        if hits:
+            return hits, []
+        scored = []
+        for g in games:
+            lk = loose_key(g.title)
+            if not lk:
+                continue
+            dist = min([levenshtein(key, lk)] + [levenshtein(key, w) + 1 for w in lk.split()])
+            scored.append((dist, g))
+        scored.sort(key=lambda x: (x[0], x[1].title))
+        limit = max(3, len(key) // 2)
+        return [], [g for d, g in scored[:3] if d <= limit]
+
+    def duplicate_pairs(self) -> list[dict]:
+        decided = {(r["a_id"], r["b_id"]) for r in self.db.query("SELECT a_id, b_id FROM dupe_decisions")}
+        games = self.all_games()
+        by_first: dict[str, list[Game]] = {}
+        for g in games:
+            k = loose_key(g.title) or strict_key(g.title)
+            by_first.setdefault(k[:3], []).append(g)
+        pairs = []
+        for bucket in by_first.values():
+            for i, a in enumerate(bucket):
+                for b in bucket[i + 1 :]:
+                    lo, hi = sorted((a.id, b.id))
+                    if (lo, hi) in decided:
+                        continue
+                    found = duplicate_reason(a.title, b.title)
+                    if not found:
+                        continue
+                    keep, drop = (a, b) if len(a.title) <= len(b.title) else (b, a)
+                    pairs.append({"score": found[0], "reason": found[1], "keep": keep, "drop": drop})
+        pairs.sort(key=lambda p: (-p["score"], p["keep"].title.lower()))
+        return pairs
+
+    # ----------------------------------------------------------------- writes
+    def merge(self, keep_id: int, drop_id: int) -> bool:
+        if keep_id == drop_id:
+            return False
+        with self.db.tx() as c:
+            if not c.execute("SELECT 1 FROM games WHERE id = ?", (keep_id,)).fetchone():
+                return False
+            if not c.execute("SELECT 1 FROM games WHERE id = ?", (drop_id,)).fetchone():
+                return False
+            c.execute("UPDATE entries SET game_id = ? WHERE game_id = ?", (keep_id, drop_id))
+            c.execute("UPDATE games SET parent_id = ? WHERE parent_id = ?", (keep_id, drop_id))
+            c.execute(
+                "INSERT OR IGNORE INTO known_dlc(game_id, name, kind) "
+                "SELECT ?, name, kind FROM known_dlc WHERE game_id = ?",
+                (keep_id, drop_id),
+            )
+            c.execute("DELETE FROM games WHERE id = ?", (drop_id,))
+        return True
+
+    def keep_separate(self, a_id: int, b_id: int) -> None:
+        lo, hi = sorted((a_id, b_id))
+        self.db.execute(
+            "INSERT OR REPLACE INTO dupe_decisions(a_id, b_id, decision) VALUES (?, ?, 'separate')", (lo, hi)
+        )
+
+    def add_manual(self, title: str, source: str, status: str = "owned", platform: str | None = None) -> int:
+        title = title.strip()
+        if not title:
+            raise ValueError("Title is required")
+        item = ImportedItem(
+            external_id=MANUAL_PREFIX + uuid.uuid4().hex, title=title, status=status, platform=platform
+        )
+        with self.db.tx() as c:
+            game_id = self._attach(c, source, item, {})
+        return game_id
+
+    def remove_entry(self, entry_id: int) -> None:
+        with self.db.tx() as c:
+            row = c.execute("SELECT game_id FROM entries WHERE id = ?", (entry_id,)).fetchone()
+            c.execute("DELETE FROM entries WHERE id = ?", (entry_id,))
+            if row:
+                self._drop_if_orphan(c, row["game_id"])
+
+    def apply_import(self, source: str, items: list[ImportedItem]) -> ApplyResult:
+        """Make the database match one source's latest import.
+
+        Existing entries keep the game they are attached to (so merges stick).
+        New entries join a game with the same title, or a new game. Entries the
+        source no longer reports are removed, except manual ones.
+        """
+        res = ApplyResult()
+        ext_to_game: dict[str, int] = {}
+        with self.db.tx() as c:
+            seen: set[str] = set()
+            # Base games first so DLC can find its parent.
+            for item in sorted(items, key=lambda i: i.kind == "dlc"):
+                if item.external_id in seen:
+                    continue
+                seen.add(item.external_id)
+                existing = c.execute(
+                    "SELECT id, game_id FROM entries WHERE source = ? AND external_id = ?",
+                    (source, item.external_id),
+                ).fetchone()
+                if existing:
+                    c.execute(
+                        "UPDATE entries SET title = ?, status = ?, store_url = ?, platform = ?, "
+                        "last_seen_at = datetime('now') WHERE id = ?",
+                        (item.title, item.status, item.store_url, item.platform, existing["id"]),
+                    )
+                    ext_to_game[item.external_id] = existing["game_id"]
+                    res.updated += 1
+                else:
+                    ext_to_game[item.external_id] = self._attach(c, source, item, ext_to_game)
+                    res.added += 1
+            stale = [
+                r
+                for r in c.execute("SELECT id, game_id, external_id FROM entries WHERE source = ?", (source,))
+                if r["external_id"] not in seen and not r["external_id"].startswith(MANUAL_PREFIX)
+            ]
+            for r in stale:
+                c.execute("DELETE FROM entries WHERE id = ?", (r["id"],))
+                self._drop_if_orphan(c, r["game_id"])
+                res.removed += 1
+        return res
+
+    def _attach(
+        self, c: sqlite3.Connection, source: str, item: ImportedItem, ext_to_game: dict[str, int]
+    ) -> int:
+        key = strict_key(item.title)
+        parent_id = ext_to_game.get(item.parent_external_id) if item.parent_external_id else None
+        if item.parent_external_id and parent_id is None:
+            row = c.execute(
+                "SELECT game_id FROM entries WHERE source = ? AND external_id = ?",
+                (source, item.parent_external_id),
+            ).fetchone()
+            parent_id = row["game_id"] if row else None
+        row = c.execute(
+            "SELECT id FROM games WHERE strict_key = ? AND kind = ? ORDER BY id LIMIT 1", (key, item.kind)
+        ).fetchone()
+        if row:
+            game_id = row["id"]
+            c.execute(
+                "UPDATE games SET year = COALESCE(year, ?), system = COALESCE(system, ?) WHERE id = ?",
+                (item.year, item.platform, game_id),
+            )
+        else:
+            game_id = c.execute(
+                "INSERT INTO games(title, strict_key, kind, parent_id, year, system) VALUES (?, ?, ?, ?, ?, ?)",
+                (item.title, key, item.kind, parent_id, item.year, item.platform),
+            ).lastrowid
+        c.execute(
+            "INSERT INTO entries(game_id, source, external_id, title, status, store_url, platform) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (game_id, source, item.external_id, item.title, item.status, item.store_url, item.platform),
+        )
+        return game_id
+
+    @staticmethod
+    def _drop_if_orphan(c: sqlite3.Connection, game_id: int) -> None:
+        if not c.execute("SELECT 1 FROM entries WHERE game_id = ? LIMIT 1", (game_id,)).fetchone():
+            c.execute("UPDATE games SET parent_id = NULL WHERE parent_id = ?", (game_id,))
+            c.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
+    def set_metadata(
+        self,
+        game_id: int,
+        *,
+        igdb_id: int | None,
+        year: int | None,
+        genre: str | None,
+        developer: str | None,
+        description: str | None,
+        cover_url: str | None,
+        dlc: list[tuple[str, str]],
+    ) -> None:
+        with self.db.tx() as c:
+            c.execute(
+                "UPDATE games SET igdb_id = ?, year = COALESCE(year, ?), genre = ?, developer = ?, "
+                "description = ?, cover_url = ?, metadata_at = datetime('now') WHERE id = ?",
+                (igdb_id, year, genre, developer, description, cover_url, game_id),
+            )
+            c.execute("DELETE FROM known_dlc WHERE game_id = ?", (game_id,))
+            for name, kind in dlc:
+                c.execute(
+                    "INSERT OR IGNORE INTO known_dlc(game_id, name, kind) VALUES (?, ?, ?)",
+                    (game_id, name, kind),
+                )
+
+    def games_needing_metadata(self, limit: int = 50) -> list[sqlite3.Row]:
+        return self.db.query(
+            "SELECT id, title FROM games WHERE kind = 'game' AND metadata_at IS NULL ORDER BY id LIMIT ?",
+            (limit,),
+        )

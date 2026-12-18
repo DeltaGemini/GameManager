@@ -1,0 +1,95 @@
+"""The importer plug-in interface.
+
+An importer turns one source (a store, a console account, RetroManager) into a
+list of ImportedItem. It never writes to the database itself; sync.py does
+that, so every importer gets the same matching, merging and removal rules.
+
+To add a source in a later phase, subclass Importer, give it a unique ``key``
+and register it in ``gamemanager/importers/__init__.py``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import ClassVar
+
+import httpx
+
+from ..config import Config
+
+
+class ImporterError(Exception):
+    """A sync failed. ``auth`` marks a rejected or expired credential."""
+
+    def __init__(self, message: str, *, auth: bool = False):
+        super().__init__(message)
+        self.auth = auth
+
+
+@dataclass
+class ImportedItem:
+    external_id: str
+    title: str
+    status: str = "owned"  # 'owned' or 'wishlist'
+    kind: str = "game"  # 'game' or 'dlc'
+    parent_external_id: str | None = None  # for DLC: the base game's id in the same source
+    store_url: str | None = None
+    platform: str | None = None  # e.g. a console or retro system name
+    year: int | None = None
+
+
+@dataclass(frozen=True)
+class Credential:
+    label: str
+    env: str
+    optional: bool = False
+
+
+@dataclass
+class ImportOptions:
+    wishlist: bool = True
+    dlc: bool = True
+
+
+class Importer:
+    key: ClassVar[str]
+    label: ClassVar[str]
+    group: ClassVar[str]  # 'pc', 'console', 'retro'
+    short: ClassVar[str]
+    color: ClassVar[str]
+    method: ClassVar[str]
+    credentials: ClassVar[tuple[Credential, ...]] = ()
+    supports_wishlist: ClassVar[bool] = False
+    supports_dlc: ClassVar[bool] = False
+
+    def __init__(self, config: Config, client: httpx.Client | None = None):
+        self.config = config
+        self.client = client or httpx.Client(timeout=30.0, follow_redirects=False)
+
+    def is_configured(self) -> bool:
+        return all(self.config.has(c.env) for c in self.credentials if not c.optional)
+
+    def missing(self) -> list[str]:
+        return [c.env for c in self.credentials if not c.optional and not self.config.has(c.env)]
+
+    def test(self) -> str:
+        """Check that the credentials work. Return a short, value-free message."""
+        items = self.fetch(ImportOptions(wishlist=False, dlc=False))
+        return f"Connection works. {len(items)} games visible."
+
+    def fetch(self, options: ImportOptions) -> list[ImportedItem]:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class PlannedIntegration:
+    """An integration shown in Settings but not built yet."""
+
+    key: str
+    label: str
+    group: str
+    short: str
+    color: str
+    method: str
+    phase: str = "Later phase"
+    notes: list[str] = field(default_factory=list)

@@ -1,0 +1,143 @@
+"""IGDB metadata: covers, descriptions, release years, developers and DLC lists.
+
+Needs IGDB_CLIENT_ID and IGDB_CLIENT_SECRET (a Twitch developer application)
+in the server env file, and the "Metadata" toggle switched on in Settings.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import httpx
+
+from ..config import Config
+from ..importers.base import Credential, ImporterError
+from ..matching import loose_key, similarity
+
+TOKEN_URL = "https://id.twitch.tv/oauth2/token"  # noqa: S105 - a URL, not a secret
+GAMES_URL = "https://api.igdb.com/v4/games"
+COVER_URL = "https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
+FIELDS = (
+    "name,first_release_date,summary,cover.image_id,genres.name,"
+    "involved_companies.developer,involved_companies.company.name,dlcs.name,expansions.name"
+)
+
+CREDENTIALS = (
+    Credential("Client ID", "IGDB_CLIENT_ID"),
+    Credential("Client secret", "IGDB_CLIENT_SECRET"),
+)
+
+
+@dataclass
+class Metadata:
+    igdb_id: int
+    year: int | None
+    genre: str | None
+    developer: str | None
+    description: str | None
+    cover_url: str | None
+    dlc: list[tuple[str, str]] = field(default_factory=list)
+
+
+class IGDBClient:
+    def __init__(self, config: Config, client: httpx.Client | None = None):
+        self.config = config
+        self.client = client or httpx.Client(timeout=30.0)
+        self._token: str | None = None
+        self._token_expires = 0.0
+
+    def is_configured(self) -> bool:
+        return all(self.config.has(c.env) for c in CREDENTIALS)
+
+    def _auth(self) -> str:
+        if self._token and time.time() < self._token_expires - 60:
+            return self._token
+        try:
+            resp = self.client.post(
+                TOKEN_URL,
+                params={
+                    "client_id": self.config.secret("IGDB_CLIENT_ID"),
+                    "client_secret": self.config.secret("IGDB_CLIENT_SECRET"),
+                    "grant_type": "client_credentials",
+                },
+            )
+        except httpx.HTTPError as exc:
+            raise ImporterError(f"Could not reach Twitch: {type(exc).__name__}") from None
+        if resp.status_code in (400, 401, 403):
+            raise ImporterError("Twitch rejected the IGDB client ID or secret.", auth=True)
+        if resp.status_code >= 400:
+            raise ImporterError(f"Twitch answered HTTP {resp.status_code}.")
+        body = resp.json()
+        self._token = body["access_token"]
+        self._token_expires = time.time() + float(body.get("expires_in", 3600))
+        return self._token
+
+    def search(self, title: str) -> list[dict]:
+        token = self._auth()
+        safe = title.replace("\\", " ").replace('"', " ")
+        query = f'search "{safe}"; fields {FIELDS}; where version_parent = null; limit 8;'
+        try:
+            resp = self.client.post(
+                GAMES_URL,
+                content=query,
+                headers={
+                    "Client-ID": self.config.secret("IGDB_CLIENT_ID"),
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/json",
+                },
+            )
+        except httpx.HTTPError as exc:
+            raise ImporterError(f"Could not reach IGDB: {type(exc).__name__}") from None
+        if resp.status_code in (401, 403):
+            self._token = None
+            raise ImporterError("IGDB rejected the access token.", auth=True)
+        if resp.status_code == 429:
+            time.sleep(1)
+            return []
+        if resp.status_code >= 400:
+            raise ImporterError(f"IGDB answered HTTP {resp.status_code}.")
+        return resp.json()
+
+    def lookup(self, title: str) -> Metadata | None:
+        results = self.search(title)
+        return best_match(title, results)
+
+    def test(self) -> str:
+        self._auth()
+        return "Connection works."
+
+
+def best_match(title: str, results: list[dict]) -> Metadata | None:
+    best, best_score = None, 0.0
+    for r in results:
+        name = r.get("name") or ""
+        score = 1.0 if loose_key(name) == loose_key(title) else similarity(name, title)
+        if score > best_score:
+            best, best_score = r, score
+    if best is None or best_score < 0.8:
+        return None
+    return to_metadata(best)
+
+
+def to_metadata(r: dict) -> Metadata:
+    year = None
+    if r.get("first_release_date"):
+        year = datetime.fromtimestamp(int(r["first_release_date"]), tz=UTC).year
+    genres = [g.get("name") for g in r.get("genres", []) if g.get("name")]
+    devs = [
+        ic.get("company", {}).get("name") for ic in r.get("involved_companies", []) if ic.get("developer")
+    ]
+    cover = r.get("cover", {}).get("image_id") if isinstance(r.get("cover"), dict) else None
+    dlc = [(d["name"], "DLC") for d in r.get("dlcs", []) if d.get("name")]
+    dlc += [(d["name"], "Expansion") for d in r.get("expansions", []) if d.get("name")]
+    return Metadata(
+        igdb_id=int(r["id"]),
+        year=year,
+        genre=genres[0] if genres else None,
+        developer=next((d for d in devs if d), None),
+        description=r.get("summary"),
+        cover_url=COVER_URL.format(image_id=cover) if cover else None,
+        dlc=dlc,
+    )

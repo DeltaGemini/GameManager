@@ -1,0 +1,6 @@
+{"response": {"game_count": 4, "games": [
+  {"appid": 910001, "name": "Starfall Drift", "playtime_forever": 120},
+  {"appid": 910002, "name": "Hollow Lantern", "playtime_forever": 0},
+  {"appid": 910003, "name": "Skyline Sprint: Definitive Edition", "playtime_forever": 30},
+  {"appid": 910004, "name": "CORAL KINGDOM", "playtime_forever": 5}
+]}}

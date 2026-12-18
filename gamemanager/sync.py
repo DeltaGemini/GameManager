@@ -1,0 +1,185 @@
+"""Running importers, recording their status, and the background schedule."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+import httpx
+
+from .config import Config
+from .db import Database
+from .importers import IMPORTERS
+from .importers.base import Importer, ImporterError, ImportOptions
+from .library import Library
+from .metadata.igdb import IGDBClient
+from .settings_store import Settings
+
+log = logging.getLogger("gamemanager.sync")
+
+META_KEY = "meta"
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+class SyncService:
+    def __init__(
+        self, config: Config, db: Database, client_factory: Callable[[], httpx.Client] | None = None
+    ):
+        self.config = config
+        self.db = db
+        self.library = Library(db)
+        self.settings = Settings(db)
+        self._client_factory = client_factory or (lambda: httpx.Client(timeout=30.0))
+        self._running: set[str] = set()
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    # ------------------------------------------------------------- importers
+    def importer(self, key: str) -> Importer:
+        return IMPORTERS[key](self.config, self._client_factory())
+
+    def igdb(self) -> IGDBClient:
+        return IGDBClient(self.config, self._client_factory())
+
+    def state(self, key: str) -> dict:
+        row = self.db.one("SELECT * FROM integration_state WHERE source = ?", (key,))
+        if row is None:
+            return {"status": "never", "message": None, "last_sync_at": None, "last_count": None}
+        return dict(row)
+
+    def _record(
+        self, key: str, status: str, message: str | None, count: int | None = None, synced: bool = False
+    ) -> None:
+        self.db.execute(
+            "INSERT INTO integration_state(source, status, message, last_sync_at, last_count) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT(source) DO UPDATE SET status = excluded.status, "
+            "message = excluded.message, "
+            "last_sync_at = COALESCE(excluded.last_sync_at, integration_state.last_sync_at), "
+            "last_count = COALESCE(excluded.last_count, integration_state.last_count)",
+            (key, status, message, _now() if synced else None, count),
+        )
+
+    def is_running(self, key: str) -> bool:
+        return key in self._running
+
+    def sync(self, key: str) -> tuple[bool, str]:
+        opts = self.settings.integration(key)
+        if not opts["enabled"]:
+            return False, "This integration is switched off."
+        with self._lock:
+            if key in self._running:
+                return False, "Already syncing."
+            self._running.add(key)
+        try:
+            imp = self.importer(key)
+            items = imp.fetch(
+                ImportOptions(
+                    wishlist=opts["wishlist"] and imp.supports_wishlist,
+                    dlc=opts["dlc"],
+                )
+            )
+            if not opts["dlc"]:
+                items = [i for i in items if i.kind != "dlc"]
+            result = self.library.apply_import(key, items)
+            msg = f"Synced: {result.added} new, {result.updated} updated, {result.removed} removed."
+            self._record(key, "ok", msg, count=len(items), synced=True)
+            return True, msg
+        except ImporterError as exc:
+            self._record(key, "auth_error" if exc.auth else "error", str(exc))
+            return False, str(exc)
+        except Exception as exc:  # keep the scheduler alive; never log secrets
+            log.exception("Importer %s failed", key)
+            self._record(key, "error", f"Unexpected error: {type(exc).__name__}")
+            return False, f"Unexpected error: {type(exc).__name__}"
+        finally:
+            self._running.discard(key)
+
+    def test(self, key: str) -> tuple[bool, str]:
+        try:
+            msg = self.igdb().test() if key == META_KEY else self.importer(key).test()
+            if key == META_KEY:
+                self._record(key, "ok", msg)
+            return True, msg
+        except ImporterError as exc:
+            self._record(key, "auth_error" if exc.auth else "error", str(exc))
+            return False, str(exc)
+
+    def sync_all(self) -> dict[str, tuple[bool, str]]:
+        results = {}
+        for key, cls in IMPORTERS.items():
+            if self.settings.integration(key)["enabled"] and cls(self.config).is_configured():
+                results[key] = self.sync(key)
+        if self.settings.get("metadata_enabled"):
+            self.fetch_metadata()
+        return results
+
+    # -------------------------------------------------------------- metadata
+    def fetch_metadata(self, limit: int = 50) -> int:
+        client = self.igdb()
+        if not client.is_configured():
+            return 0
+        done = 0
+        try:
+            for row in self.library.games_needing_metadata(limit):
+                meta = client.lookup(row["title"])
+                if meta is None:
+                    self.db.execute(
+                        "UPDATE games SET metadata_at = datetime('now') WHERE id = ?", (row["id"],)
+                    )
+                    continue
+                self.library.set_metadata(
+                    row["id"],
+                    igdb_id=meta.igdb_id,
+                    year=meta.year,
+                    genre=meta.genre,
+                    developer=meta.developer,
+                    description=meta.description,
+                    cover_url=meta.cover_url,
+                    dlc=meta.dlc if self.settings.integration(META_KEY)["dlc"] else [],
+                )
+                done += 1
+                time.sleep(0.3)  # IGDB allows 4 requests a second
+            self._record(META_KEY, "ok", f"Fetched details for {done} games.", synced=True)
+        except ImporterError as exc:
+            self._record(META_KEY, "auth_error" if exc.auth else "error", str(exc))
+        return done
+
+    # -------------------------------------------------------------- schedule
+    def due(self) -> bool:
+        hours = int(self.settings.get("sync_hours") or 0)
+        if hours <= 0:
+            return False
+        last = self.settings.get("last_auto_sync")
+        if not last:
+            return True
+        return datetime.now(UTC) - datetime.fromisoformat(last) >= timedelta(hours=hours)
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._loop, name="gm-sync", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        self._stop.wait(15)
+        while not self._stop.is_set():
+            try:
+                if self.due():
+                    self.settings.set("last_auto_sync", datetime.now(UTC).isoformat())
+                    self.sync_all()
+            except Exception:
+                log.exception("Scheduled sync failed")
+            self._stop.wait(60)
+
+    def run_in_background(self, fn: Callable[[], object]) -> None:
+        threading.Thread(target=fn, name="gm-sync-now", daemon=True).start()

@@ -1,0 +1,4 @@
+{"response": {"store_items": [
+  {"appid": 910010, "name": "Ashen Choir", "type": 0},
+  {"appid": 910011, "name": "Hollow Lantern: Sunken Bells", "type": 4, "related_items": {"parent_appid": 910002}}
+]}}

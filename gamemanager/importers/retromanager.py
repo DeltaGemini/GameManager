@@ -24,13 +24,45 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 
 from .base import Credential, ImportedItem, Importer, ImporterError, ImportOptions
 
 LOGIN_COOKIE = "rm_profile"
+ADDRESS_HELP = (
+    "Set RETROMANAGER_URL to RetroManager's own address and port only, with nothing after it, "
+    "for example http://<server-address>:5000."
+)
+
+
+def base_address(raw: str) -> str:
+    """RetroManager's root address: scheme, host and port only. A pasted page
+    address such as http://host:5000/shelf would otherwise put the API calls
+    under that page and get its HTML back."""
+    value = raw.strip()
+    if not value:
+        return ""
+    if "://" not in value:
+        value = "http://" + value
+    parts = urlsplit(value)
+    if not parts.netloc:
+        return ""
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def redirected(status: int) -> ImporterError:
+    return ImporterError(
+        f"That address redirects elsewhere (HTTP {status}). Check http versus https and the port. {ADDRESS_HELP}"
+    )
+
+
+def not_retromanager(resp: httpx.Response) -> ImporterError:
+    kind = resp.headers.get("content-type", "").split(";")[0].strip() or "unknown content"
+    if "html" in kind:
+        return ImporterError(f"That address answered with a web page, not RetroManager's API. {ADDRESS_HELP}")
+    return ImporterError(f"That address answered with {kind}, not RetroManager's API. {ADDRESS_HELP}")
 
 
 def _year(value: Any) -> int | None:
@@ -120,18 +152,24 @@ class RetroManagerImporter(Importer):
             resp = self.client.get(base.rstrip("/") + path, headers={"Accept": "application/json"})
         except httpx.HTTPError as exc:
             raise ImporterError(f"Could not reach RetroManager: {type(exc).__name__}") from None
+        if 300 <= resp.status_code < 400:
+            raise redirected(resp.status_code)
         if resp.status_code == 401:
             raise ImporterError(
                 "RetroManager asks to sign in. Set RETROMANAGER_PROFILE to a player profile.", auth=True
             )
         if resp.status_code == 403:
             raise ImporterError("RetroManager refused the request for this profile.", auth=True)
+        if resp.status_code == 404:
+            raise ImporterError(f"No RetroManager API at that address (HTTP 404). {ADDRESS_HELP}")
         if resp.status_code >= 400:
             raise ImporterError(f"RetroManager answered HTTP {resp.status_code}.")
         try:
             body = resp.json()
         except ValueError:
-            raise ImporterError("RetroManager sent a response that is not JSON.") from None
+            raise not_retromanager(resp) from None
+        if not isinstance(body, dict):
+            raise not_retromanager(resp)
         if isinstance(body, dict) and body.get("success") is False:
             raise ImporterError("RetroManager reported an error.")
         return body
@@ -146,14 +184,20 @@ class RetroManagerImporter(Importer):
             raise ImporterError(f"Could not reach RetroManager: {type(exc).__name__}") from None
         if resp.status_code == 403:
             raise ImporterError("That RetroManager profile needs a PIN. Use a player profile.", auth=True)
+        if 300 <= resp.status_code < 400:
+            raise redirected(resp.status_code)
+        if resp.status_code == 404:
+            raise ImporterError(f"No RetroManager sign-in at that address. {ADDRESS_HELP}")
         if resp.status_code >= 400:
-            raise ImporterError("RetroManager did not accept the profile.", auth=True)
+            raise ImporterError(
+                "RetroManager did not accept the profile. Check RETROMANAGER_PROFILE.", auth=True
+            )
         token = resp.cookies.get(LOGIN_COOKIE)
         if token:
             self.client.cookies.set(LOGIN_COOKIE, token)
 
     def fetch(self, options: ImportOptions) -> list[ImportedItem]:
-        base = self.config.secret("RETROMANAGER_URL")
+        base = base_address(self.config.secret("RETROMANAGER_URL"))
         if not base:
             if self.config.has("RETROMANAGER_EXPORT_FILE"):
                 return parse_export(self._read_file(self.config.secret("RETROMANAGER_EXPORT_FILE")))
@@ -170,7 +214,7 @@ class RetroManagerImporter(Importer):
         return items
 
     def test(self) -> str:
-        base = self.config.secret("RETROMANAGER_URL")
+        base = base_address(self.config.secret("RETROMANAGER_URL"))
         if not base:
             return super().test()
         self._sign_in(base)

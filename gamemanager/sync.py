@@ -89,6 +89,8 @@ class SyncService:
                 items = [i for i in items if i.kind != "dlc"]
             result = self.library.apply_import(key, items)
             msg = f"Synced: {result.added} new, {result.updated} updated, {result.removed} removed."
+            for warning in getattr(imp, "warnings", []):
+                msg += f" {warning}"
             self._record(key, "ok", msg, count=len(items), synced=True)
             return True, msg
         except ImporterError as exc:

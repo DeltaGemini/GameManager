@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}GameManager{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="gm">
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="/" aria-label="GameManager home">
+      <svg width="30" height="30" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><rect x="1" y="4" width="14" height="8" class="accent-fill"></rect><rect x="3" y="6" width="1" height="4" class="bg-fill"></rect><rect x="2" y="7" width="3" height="2" class="bg-fill"></rect><rect x="11" y="6" width="2" height="2" class="bg-fill"></rect><rect x="12" y="8" width="2" height="2" class="bg-fill"></rect><rect x="5" y="12" width="2" height="2" class="accent-fill"></rect><rect x="9" y="12" width="2" height="2" class="accent-fill"></rect></svg>
+      <span>GameManager</span>
+    </a>
+    <nav aria-label="Main" class="nav">
+      {% for key, href, label in nav %}
+      <a class="pill{% if page == key %} on{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}{% if key == 'dupes' and dupe_count %}<span class="count">{{ dupe_count }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <a class="hstatus" href="/sync"><span class="dot st-{{ header_state }}"></span>{{ header_text }}</a>
+  </div>
+</header>
+<main class="wrap">
+{% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+{% block content %}{% endblock %}
+</main>
+<footer class="wrap foot">GameManager {{ version }} · Browse and search only: GameManager never launches games. Home network only.</footer>
+</div>
+</body>
+</html>

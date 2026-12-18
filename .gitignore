@@ -1,0 +1,35 @@
+# Secrets and personal data: never commit these
+.env
+*.env
+!.env.example
+secrets/
+*.key
+*.pem
+*token*
+!**/*token*.py
+# Library data and exports
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+data/
+exports/
+*.csv
+!tests/fixtures/*.csv
+*export*.json
+!tests/fixtures/*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Your private list of words the personal-data check refuses (names, hostnames)
+.personal-denylist

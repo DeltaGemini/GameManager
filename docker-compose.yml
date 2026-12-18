@@ -1,0 +1,28 @@
+# GameManager on the home server.
+# All personal values (the server's LAN address, API keys, account IDs) go in
+# a file called .env next to this one. It is gitignored: copy .env.example.
+services:
+  gamemanager:
+    build: .
+    image: gamemanager:local
+    container_name: gamemanager
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Publish only on the server's home-network address (GM_BIND_ADDRESS in
+      # .env). The default, 127.0.0.1, keeps it reachable from the server only.
+      - "${GM_BIND_ADDRESS:-127.0.0.1}:${GM_PORT:-8080}:8080"
+    volumes:
+      - gamemanager-data:/data
+      # Optional: a RetroManager JSON export, read only.
+      # - /path/on/server/retromanager-export.json:/import/retromanager.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  gamemanager-data:

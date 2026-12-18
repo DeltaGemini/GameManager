@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
@@ -34,6 +35,17 @@ STATUS = {
 }
 GROUPS = [("pc", "PC STORES"), ("console", "CONSOLES"), ("retro", "RETRO")]
 MANUAL_SOURCES = ["switch", "psn", "xbox", "steam", "epic", "gog", "ubi", "ea"]
+
+# The header's page tabs, with RetroManager-style emoji icons: (key, href, label, icon)
+NAV = [
+    ("library", "/", "Library", "🎮"),
+    ("check", "/check", "Do I own it?", "🔎"),
+    ("dupes", "/duplicates", "Duplicates", "👯"),
+    ("sync", "/sync", "Sync", "🔄"),
+    ("settings", "/settings", "Settings", "⚙️"),
+]
+GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "ℹ️"}
+VIEWS = ("list", "covers")
 
 
 def create_app(config: Config | None = None, service: SyncService | None = None) -> FastAPI:
@@ -92,13 +104,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         busy = any(service.is_running(k) for k in IMPORTERS)
         base = {
             "request": request,
-            "nav": [
-                ("library", "/", "Library"),
-                ("check", "/check", "Do I own it?"),
-                ("dupes", "/duplicates", "Duplicates"),
-                ("sync", "/sync", "Sync"),
-                ("settings", "/settings", "Settings"),
-            ],
+            "nav": NAV,
             "dupe_count": len(lib.duplicate_pairs()),
             "header_state": "busy" if busy else ("warn" if attention else "ok"),
             "header_text": "Syncing…"
@@ -109,6 +115,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 else "All integrations OK"
             ),
             "src": source_info,
+            "group_icon": lambda grp: GROUP_ICONS.get(grp, "🎮"),
             "version": __version__,
         }
         base.update(ctx)
@@ -120,93 +127,22 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         qs = ("?" + urlencode(params)) if params else ""
         return RedirectResponse(path + qs, status_code=303)
 
-    def tile(g: Game, dlc_counts: dict[int, int], show_dlc: bool) -> dict:
+    def kind_label(g: Game) -> str:
+        return (g.system or ("PC" if "pc" in g.groups else "CONSOLE")).upper()
+
+    def tile(g: Game, dlc_counts: dict[int, int], show_dlc: bool, href: str) -> dict:
+        where = g.system or ("PC" if "pc" in g.groups else "Console")
         return {
             "game": g,
             "pal": g.id % 10,
-            "kind_label": (g.system or ("PC" if "pc" in g.groups else "CONSOLE")).upper(),
+            "kind_label": kind_label(g),
+            "sub": " · ".join(x for x in (g.genre, where, g.developer) if x),
             "copies": len(g.owned_sources),
             "dlc": dlc_counts.get(g.id, 0) if show_dlc else 0,
+            "href": href,
         }
 
-    # ------------------------------------------------------------ routes
-    @app.get("/healthz")
-    def healthz():
-        return {"ok": True}
-
-    @app.get("/", response_class=HTMLResponse)
-    def library(
-        request: Request,
-        q: str = "",
-        own: str = "owned",
-        group: str = "all",
-        src: list[str] = Query(default=[]),
-        sort: str = "title",
-    ):
-        games = lib.all_games()
-        shown = lib.search(games, q=q, own=own, group=group, sources=src, sort=sort)
-        owned = [g for g in games if g.owned]
-        show_dlc = bool(settings.get("show_dlc"))
-        counts = lib.dlc_counts()
-        present = [s for s in SOURCE_ORDER if any(s in g.sources for g in games)]
-
-        def link(**change) -> str:
-            params = {"q": q, "own": own, "group": group, "src": src, "sort": sort}
-            params.update(change)
-            params = {k: v for k, v in params.items() if v not in ("", [], None)}
-            return "/?" + urlencode(params, doseq=True)
-
-        src_chips = []
-        for s in SOURCE_ORDER:
-            on = s in src
-            src_chips.append(
-                {
-                    "key": s,
-                    "on": on,
-                    "count": sum(1 for g in games if s in g.sources),
-                    "href": link(src=[x for x in src if x != s] if on else src + [s]),
-                    "present": s in present,
-                }
-            )
-        return render(
-            request,
-            "library.html",
-            page="library",
-            q=q,
-            own=own,
-            group=group,
-            src_sel=src,
-            sort=sort,
-            tiles=[tile(g, counts, show_dlc) for g in shown],
-            summary={
-                "owned": len(owned),
-                "sources": len({s for g in owned for s in g.owned_sources}),
-                "wish": len(games) - len(owned),
-                "shown": len(shown),
-            },
-            own_chips=[
-                (k, label, link(own=k))
-                for k, label in [("owned", "Owned"), ("wish", "Wishlist"), ("all", "Both")]
-            ],
-            group_chips=[
-                (k, label, link(group=k))
-                for k, label in [
-                    ("all", "Everything"),
-                    ("pc", "PC stores"),
-                    ("console", "Consoles"),
-                    ("retro", "Retro"),
-                ]
-            ],
-            src_chips=src_chips,
-            has_filters=bool(q or src or group != "all" or own != "owned"),
-            empty_library=not games,
-        )
-
-    @app.get("/game/{game_id}", response_class=HTMLResponse)
-    def game_page(request: Request, game_id: int):
-        g = lib.get(game_id)
-        if g is None or not g.entries:
-            raise HTTPException(404, "Game not found")
+    def detail_context(g: Game, back: Callable[[int], str]) -> dict:
         show_dlc = bool(settings.get("show_dlc"))
         links = []
         for e in g.entries:
@@ -231,18 +167,127 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             )
         parent = lib.get(g.parent_id) if g.parent_id else None
         titles = {(e["title"], source_info(e["source"])["label"]) for e in g.entries}
+        return {
+            "g": g,
+            "pal": g.id % 10,
+            "links": links,
+            "parent": parent,
+            "parent_href": back(parent.id) if parent else "",
+            "dlc": lib.dlc_for(g.id) if show_dlc else [],
+            "merged": sorted(titles) if len({t for t, _ in titles}) > 1 else [],
+            "kind_label": kind_label(g),
+        }
+
+    # ------------------------------------------------------------ routes
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
+    def library_page(
+        request: Request,
+        q: str = "",
+        own: str = "owned",
+        group: str = "all",
+        src: list[str] | None = None,
+        sort: str = "title",
+        view: str = "list",
+        selected: Game | None = None,
+    ) -> HTMLResponse:
+        src = src or []
+        view = view if view in VIEWS else "list"
+        games = lib.all_games()
+        shown = lib.search(games, q=q, own=own, group=group, sources=src, sort=sort)
+        owned = [g for g in games if g.owned]
+        show_dlc = bool(settings.get("show_dlc"))
+        counts = lib.dlc_counts()
+        present = [s for s in SOURCE_ORDER if any(s in g.sources for g in games)]
+
+        def link(**change) -> str:
+            params = {"q": q, "own": own, "group": group, "src": src, "sort": sort, "view": view}
+            params.update(change)
+            defaults = {"own": "owned", "group": "all", "sort": "title", "view": "list"}
+            params = {k: v for k, v in params.items() if v not in ("", [], None) and defaults.get(k) != v}
+            return "/?" + urlencode(params, doseq=True) if params else "/"
+
+        src_chips = []
+        for s in SOURCE_ORDER:
+            on = s in src
+            mine = [g for g in games if s in g.sources]
+            src_chips.append(
+                {
+                    "key": s,
+                    "on": on,
+                    "count": len(mine),
+                    "owned": sum(1 for g in mine if s in g.owned_sources),
+                    "wish": sum(1 for g in mine if s not in g.owned_sources),
+                    "href": link(src=[x for x in src if x != s] if on else src + [s]),
+                    "present": s in present,
+                }
+            )
+        ctx = detail_context(selected, lambda pid: link(game=pid)) if selected else {"g": None}
         return render(
             request,
-            "game.html",
+            "library.html",
             page="library",
-            g=g,
-            pal=g.id % 10,
-            links=links,
-            parent=parent,
-            dlc=lib.dlc_for(g.id) if show_dlc else [],
-            merged=sorted(titles) if len({t for t, _ in titles}) > 1 else [],
-            kind_label=(g.system or ("PC" if "pc" in g.groups else "CONSOLE")).upper(),
+            q=q,
+            own=own,
+            group=group,
+            src_sel=src,
+            sort=sort,
+            view=view,
+            tiles=[tile(g, counts, show_dlc, link(game=g.id)) for g in shown],
+            summary={
+                "owned": len(owned),
+                "sources": len({s for g in owned for s in g.owned_sources}),
+                "wish": len(games) - len(owned),
+                "shown": len(shown),
+            },
+            own_chips=[
+                (k, label, link(own=k))
+                for k, label in [("owned", "Owned"), ("wish", "Wishlist"), ("all", "Both")]
+            ],
+            group_chips=[
+                (k, label, link(group=k))
+                for k, label in [
+                    ("all", "Everything"),
+                    ("pc", "PC stores"),
+                    ("console", "Consoles"),
+                    ("retro", "Retro"),
+                ]
+            ],
+            src_chips=src_chips,
+            all_sources_href=link(src=[]),
+            list_href=link(view="list", game=selected.id if selected else None),
+            covers_href=link(view="covers", game=selected.id if selected else None),
+            close_href=link(),
+            has_filters=bool(q or src or group != "all" or own != "owned"),
+            empty_library=not games,
+            **ctx,
         )
+
+    @app.get("/", response_class=HTMLResponse)
+    def library(
+        request: Request,
+        q: str = "",
+        own: str = "owned",
+        group: str = "all",
+        src: list[str] = Query(default=[]),
+        sort: str = "title",
+        view: str = "list",
+        game: int | None = None,
+    ):
+        selected = lib.get(game) if game is not None else None
+        if selected is not None and not selected.entries:
+            selected = None
+        return library_page(request, q, own, group, src, sort, view, selected)
+
+    @app.get("/game/{game_id}", response_class=HTMLResponse)
+    def game_page(request: Request, game_id: int):
+        """A game's own address: the Library with that game chosen."""
+        g = lib.get(game_id)
+        if g is None or not g.entries:
+            raise HTTPException(404, "Game not found")
+        return library_page(request, selected=g)
 
     @app.post("/game/{game_id}/entries/{entry_id}/delete")
     def delete_manual(game_id: int, entry_id: int):

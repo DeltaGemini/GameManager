@@ -151,3 +151,27 @@ def test_security_headers(client):
     r = client.get("/")
     assert r.headers["x-frame-options"] == "DENY"
     assert "default-src 'self'" in r.headers["content-security-policy"]
+
+
+def test_library_shows_chosen_game_beside_the_list(client):
+    client.post("/sync/steam")
+    lib = client.app.state.service.library
+    hollow = next(g for g in lib.all_games() if g.title == "Hollow Lantern")
+    page = client.get("/", params={"game": hollow.id}).text
+    assert 'class="game-item' in page and 'aria-current="true"' in page
+    assert "https://store.steampowered.com/app/910002/" in page
+    assert 'data-close-href="/"' in page
+    # The game's own address is the same view
+    assert 'id="gd-title"' in client.get(f"/game/{hollow.id}").text
+    # An unknown game is ignored on the library, and a 404 on its own page
+    assert "Choose a game" in client.get("/", params={"game": 99999}).text
+
+
+def test_covers_view_and_links_keep_filters(client):
+    client.post("/sync/steam")
+    page = client.get("/", params={"view": "covers", "own": "all"}).text
+    assert 'class="cover-grid"' in page
+    assert "view=covers" in page and "own=all" in page
+    assert 'class="games"' not in page
+    # An unknown view falls back to the list
+    assert 'class="games"' in client.get("/", params={"view": "nonsense"}).text

@@ -1,76 +1,133 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, cover with context %}
-{% block title %}Library · GameManager{% endblock %}
+{% from "_macros.html" import badge, cover, source_tile with context %}
+{% block title %}{% if g %}{{ g.title }} · {% else %}Library · {% endif %}GameManager{% endblock %}
+{% block shell_class %}shell shell-library{% endblock %}
+{% block subbar %}
+<div class="rm-subbar{% if g %} with-back{% endif %}">
+  {% if g %}<a class="back-link btn btn-secondary btn-small" href="{{ close_href }}">‹ Library</a>{% endif %}
+  <h1 class="sr-only">Your library</h1>
+  <span class="summary"><b>{{ summary.owned }}</b> games owned across <b>{{ summary.sources }}</b> sources · <b>{{ summary.wish }}</b> on wishlists · showing <b>{{ summary.shown }}</b></span>
+  <span class="kbd-hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close</span>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}
 {% block content %}
-<section aria-label="Library">
-  <div class="headrow">
-    <div>
-      <h1>Your library</h1>
-      <p class="muted">{{ summary.owned }} games owned across {{ summary.sources }} sources · {{ summary.wish }} on wishlists · showing {{ summary.shown }}</p>
-    </div>
-  </div>
+<div class="app-container{% if view == 'covers' %} covers{% endif %}{% if g %} has-detail{% endif %}"{% if g %} data-close-href="{{ close_href }}"{% endif %}>
 
-  <form class="panel filters" method="get" action="/">
-    <input type="hidden" name="own" value="{{ own }}">
-    <input type="hidden" name="group" value="{{ group }}">
-    {% for s in src_sel %}<input type="hidden" name="src" value="{{ s }}">{% endfor %}
-    <div class="searchrow">
-      <label class="search">
-        <span class="sr-only">Search games</span>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
-        <input type="search" name="q" value="{{ q }}" placeholder="Search title, genre, developer or system">
-      </label>
-      <label class="sortsel">Sort
-        <select name="sort" data-autosubmit>
-          <option value="title"{% if sort == 'title' %} selected{% endif %}>Title A to Z</option>
-          <option value="year"{% if sort == 'year' %} selected{% endif %}>Newest release</option>
-          <option value="sources"{% if sort == 'sources' %} selected{% endif %}>Most copies owned</option>
-        </select>
-      </label>
-      <button class="btn" type="submit">Search</button>
+  <aside class="sidebar" aria-label="Sources and filters">
+    <div class="sidebar-header">
+      <div class="sidebar-header-title"><h2>Sources</h2>{% if has_filters %}<a class="linkbtn" href="/?view={{ view }}">Clear filters</a>{% endif %}</div>
+      <div class="sidebar-filters">
+        <div class="chiprow" role="group" aria-label="Show">
+          <span class="rowlabel">Show</span>
+          {% for k, label, href in own_chips %}<a class="gd-chip{% if own == k %} on{% endif %}" href="{{ href }}"{% if own == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+        </div>
+        <div class="chiprow" role="group" aria-label="Kind">
+          <span class="rowlabel">Kind</span>
+          {% for k, label, href in group_chips %}<a class="gd-chip{% if group == k %} on{% endif %}" href="{{ href }}"{% if group == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+        </div>
+      </div>
     </div>
-    <div class="chiprow">
-      <span class="rowlabel">SHOW</span>
-      {% for k, label, href in own_chips %}<a class="chip{% if own == k %} on{% endif %}" href="{{ href }}"{% if own == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
-      <span class="sep"></span>
-      {% for k, label, href in group_chips %}<a class="chip{% if group == k %} on{% endif %}" href="{{ href }}"{% if group == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
-    </div>
-    <div class="chiprow">
-      <span class="rowlabel">SOURCE</span>
+    <nav class="system-list" aria-label="Sources">
+      <a class="system-item{% if not src_sel %} active{% endif %}" href="{{ all_sources_href }}"{% if not src_sel %} aria-current="true"{% endif %}>
+        <span class="system-tile all" aria-hidden="true"><span class="ic">🎮</span><span class="lbl">ALL</span></span>
+        <span class="system-text"><span class="system-name">All sources</span><span class="system-stats"><span>Games: {{ summary.owned }}</span>{% if summary.wish %}<span class="wish">Wishlist: {{ summary.wish }}</span>{% endif %}</span></span>
+      </a>
       {% for c in src_chips %}{% if c.present or c.on %}
-      <a class="chip{% if c.on %} on{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}><span class="sq src-{{ c.key }}"></span>{{ src(c.key).label }}<span class="mono muted">{{ c.count }}</span></a>
+      <a class="system-item{% if c.on %} active{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %} title="{% if c.on %}Stop filtering by {{ src(c.key).label }}{% else %}Only {{ src(c.key).label }}{% endif %}">
+        {{ source_tile(c.key) }}
+        <span class="system-text"><span class="system-name">{{ src(c.key).label }}</span><span class="system-stats"><span>Games: {{ c.owned }}</span>{% if c.wish %}<span class="wish">Wishlist: {{ c.wish }}</span>{% endif %}</span></span>
+      </a>
       {% endif %}{% endfor %}
-      {% if has_filters %}<a class="linkbtn" href="/">Clear filters</a>{% endif %}
+    </nav>
+  </aside>
+
+  <section class="game-list" aria-label="Games">
+    <div class="game-list-header">
+      <div class="game-list-header-title">
+        <h2>Games ({{ summary.shown }})</h2>
+        <span class="view-switch" role="group" aria-label="View">
+          <a href="{{ list_href }}"{% if view != 'covers' %} aria-current="true"{% endif %}>☰ List</a><a href="{{ covers_href }}"{% if view == 'covers' %} aria-current="true"{% endif %}>▦ Covers</a>
+        </span>
+      </div>
+      <form class="game-list-toolbar" method="get" action="/" role="search">
+        <input type="hidden" name="own" value="{{ own }}">
+        <input type="hidden" name="group" value="{{ group }}">
+        {% if view == 'covers' %}<input type="hidden" name="view" value="covers">{% endif %}
+        {% for s in src_sel %}<input type="hidden" name="src" value="{{ s }}">{% endfor %}
+        <label class="search"><span class="sr-only">Search games</span>
+          <input class="filter-input" type="search" name="q" value="{{ q }}" placeholder="Search games" title="Search title, genre, developer or system" data-search-key>
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <label><span class="sr-only">Sort</span>
+          <select name="sort" data-autosubmit>
+            <option value="title"{% if sort == 'title' %} selected{% endif %}>Sort: Title A to Z</option>
+            <option value="year"{% if sort == 'year' %} selected{% endif %}>Sort: Newest release</option>
+            <option value="sources"{% if sort == 'sources' %} selected{% endif %}>Sort: Most copies owned</option>
+          </select>
+        </label>
+        <button class="btn btn-secondary btn-small" type="submit">Search</button>
+      </form>
     </div>
-  </form>
 
-  {% if empty_library %}
-  <div class="empty">
-    <p>Your library is empty.</p>
-    <p class="muted">Add your Steam or RetroManager details to the server env file, then sync, or add a game by hand.</p>
-    <a class="btn primary" href="/sync">Go to Sync</a>
-  </div>
-  {% elif not tiles %}
-  <div class="empty">
-    <p>Nothing matches those filters.</p>
-    <a class="btn" href="/check?q={{ q|urlencode }}">Ask “Do I own it?” instead</a>
-  </div>
-  {% endif %}
+    {% if empty_library %}
+    <div class="empty">
+      <span class="empty-icon" aria-hidden="true">🗂️</span>
+      <p>Your library is empty.</p>
+      <p class="muted">Add your Steam or RetroManager details to the server env file, then sync, or add a game by hand.</p>
+      <a class="btn btn-primary" href="/sync">Go to Sync</a>
+    </div>
+    {% elif not tiles %}
+    <div class="empty">
+      <span class="empty-icon" aria-hidden="true">🔎</span>
+      <p>Nothing matches those filters.</p>
+      <a class="btn btn-secondary" href="/check?q={{ q|urlencode }}">Ask “Do I own it?” instead</a>
+    </div>
+    {% endif %}
 
-  <div class="grid">
-    {% for t in tiles %}
-    <a class="tile{% if t.game.wishlist_only %} wish{% endif %}" href="/game/{{ t.game.id }}" aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
-      <div class="covwrap">
-        {{ cover(t.game, t.pal, t.kind_label) }}
-        {% if t.game.wishlist_only %}<span class="flag outline">WISHLIST</span>{% elif t.copies > 1 %}<span class="flag">x{{ t.copies }}</span>{% endif %}
-      </div>
-      <div class="tile-title">{{ t.game.title }}</div>
-      <div class="badges">
-        {% for s in t.game.sources %}{{ badge(s) }}{% endfor %}
-        {% if t.dlc %}<span class="badge light">+{{ t.dlc }} DLC</span>{% endif %}
-      </div>
-    </a>
-    {% endfor %}
-  </div>
-</section>
+    {% if view == 'covers' %}
+    <div class="cover-grid">
+      {% for t in tiles %}
+      <a class="cover-tile{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+        <div class="covwrap">
+          {{ cover(t.game, t.pal, t.kind_label) }}
+          {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag">x{{ t.copies }}</span>{% endif %}
+        </div>
+        <div class="cover-title">{{ t.game.title }}</div>
+        <div class="badges">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}</div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="games">
+      {% for t in tiles %}
+      <a class="game-item{% if t.game.cover_url %} has-bg{% endif %}{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+        {% if t.game.cover_url %}<img class="game-bg" src="{{ t.game.cover_url }}" alt="" loading="lazy">{% endif %}
+        <span class="game-scrim"></span>
+        <span class="game-card-content">
+          <span class="game-thumb">{{ cover(t.game, t.pal, t.kind_label) }}</span>
+          <span class="game-text">
+            <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
+            <span class="game-sub">{{ t.sub }}</span>
+            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}</span>
+          </span>
+          {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag" title="Owned {{ t.copies }} times">x{{ t.copies }}</span>{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="detail-panel" aria-label="Game details">
+    {% if g %}
+    {% include "_detail.html" %}
+    {% else %}
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">🎮</span>
+      <p>Choose a game to see where you own it.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

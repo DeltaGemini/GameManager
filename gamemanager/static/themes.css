@@ -1,0 +1,284 @@
+/* GameManager's colour themes: the same ones RetroManager has, with its
+   colour tokens (--bg-primary, --accent-pink and so on) and its palettes,
+   ported from RetroManager's frontend/common/app.css and header.css.
+   static/theme.js puts data-theme (the dark or light base) and data-palette
+   (every theme but the two originals) on <html>. The page's components use
+   RetroManager's class names (rm-header, sidebar, system-item, game-item, btn,
+   gd-...), so a theme's rules carry over as they are. */
+
+/* Midnight (the default, dark) */
+:root {
+    color-scheme: dark;
+    --bg-primary: #0a0e27;
+    --bg-secondary: #0f1535;
+    --bg-tertiary: #14194f;
+    --bg-hover: #1a2060;
+    --bg-modal: #181c3a;
+    --text-primary: #e0e0e0;
+    --text-secondary: #999999;
+    --accent-pink: #ff6b9d;
+    --accent-orange: #ff9d3d;
+    --accent-blue: #6b5dd0;
+    --border-color: #2a2d4a;
+    --success: #6bd09a;
+    --danger: #ff7a7a;
+    /* Over the cover on game list cards: strongest behind the title */
+    --card-scrim: linear-gradient(90deg, rgba(20, 25, 79, 0.93) 0%, rgba(20, 25, 79, 0.8) 55%, rgba(20, 25, 79, 0.6) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(62, 30, 80, 0.93) 0%, rgba(62, 30, 80, 0.8) 55%, rgba(62, 30, 80, 0.6) 100%);
+    --card-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    --active-tint: rgba(255, 107, 157, 0.14);
+    --active-ring: rgba(255, 107, 157, 0.35);
+    --ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+}
+
+/* Daylight (light): same roles, darker accents so they read on white */
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg-primary: #f4f5fb;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #eceef7;
+    --bg-hover: #e1e4f3;
+    --bg-modal: #ffffff;
+    --text-primary: #1c1f33;
+    --text-secondary: #5f6480;
+    --accent-pink: #d6336c;
+    --accent-orange: #c2560c;
+    --accent-blue: #5b4bc4;
+    --border-color: #d3d7e8;
+    --success: #1e8a55;
+    --danger: #c0392b;
+    --card-scrim: linear-gradient(90deg, rgba(236, 238, 247, 0.95) 0%, rgba(236, 238, 247, 0.85) 55%, rgba(236, 238, 247, 0.65) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(252, 226, 236, 0.95) 0%, rgba(252, 226, 236, 0.85) 55%, rgba(252, 226, 236, 0.65) 100%);
+    --card-text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+    --active-tint: rgba(214, 51, 108, 0.1);
+    --active-ring: rgba(214, 51, 108, 0.35);
+}
+
+/* Extra colour themes. Each sits on the dark or light colours and replaces
+   them; "html:root" outranks the :root blocks above. */
+html:root[data-palette="black"] {
+    --bg-primary: #000000; --bg-secondary: #0c0c0f; --bg-tertiary: #17171c; --bg-hover: #22222a; --bg-modal: #111115;
+    --text-primary: #e6e6e6; --text-secondary: #9a9aa3;
+    --accent-pink: #ff6b9d; --accent-orange: #ff9d3d; --accent-blue: #7c6cf0; --border-color: #2a2a33; --success: #6bd09a;
+    --card-scrim: linear-gradient(90deg, rgba(23, 23, 28, 0.93) 0%, rgba(23, 23, 28, 0.8) 55%, rgba(23, 23, 28, 0.6) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(64, 24, 42, 0.93) 0%, rgba(64, 24, 42, 0.8) 55%, rgba(64, 24, 42, 0.6) 100%);
+}
+html:root[data-palette="slate"] {
+    --bg-primary: #1b1f27; --bg-secondary: #232832; --bg-tertiary: #2c323e; --bg-hover: #363d4b; --bg-modal: #262b36;
+    --text-primary: #e3e6ec; --text-secondary: #9aa3b2;
+    --accent-pink: #4fb3d9; --accent-orange: #f0a04b; --accent-blue: #7d8cf5; --border-color: #3a4150; --success: #6bd09a;
+    --card-scrim: linear-gradient(90deg, rgba(44, 50, 62, 0.93) 0%, rgba(44, 50, 62, 0.8) 55%, rgba(44, 50, 62, 0.6) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(28, 68, 88, 0.93) 0%, rgba(28, 68, 88, 0.8) 55%, rgba(28, 68, 88, 0.6) 100%);
+    --active-tint: rgba(79, 179, 217, 0.14); --active-ring: rgba(79, 179, 217, 0.4);
+}
+html:root[data-palette="terminal"] {
+    --bg-primary: #050a05; --bg-secondary: #0a140a; --bg-tertiary: #0f1f0f; --bg-hover: #163016; --bg-modal: #0c180c;
+    --text-primary: #b6f5b6; --text-secondary: #5fa35f;
+    --accent-pink: #39ff6a; --accent-orange: #d9ff4f; --accent-blue: #2fbf8f; --border-color: #1d3a1d; --success: #39ff6a;
+    --card-scrim: linear-gradient(90deg, rgba(15, 31, 15, 0.93) 0%, rgba(15, 31, 15, 0.8) 55%, rgba(15, 31, 15, 0.6) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(20, 62, 26, 0.93) 0%, rgba(20, 62, 26, 0.8) 55%, rgba(20, 62, 26, 0.6) 100%);
+    --active-tint: rgba(57, 255, 106, 0.1); --active-ring: rgba(57, 255, 106, 0.4);
+}
+html:root[data-palette="sepia"] {
+    --bg-primary: #f3ead8; --bg-secondary: #fbf5e6; --bg-tertiary: #ebdfc6; --bg-hover: #e0d2b4; --bg-modal: #fbf5e6;
+    --text-primary: #3b2f20; --text-secondary: #7a6a52;
+    --accent-pink: #a8452c; --accent-orange: #9a5b12; --accent-blue: #5b5fa8; --border-color: #d8c9a8; --success: #4b7a2c;
+    --card-scrim: linear-gradient(90deg, rgba(235, 223, 198, 0.95) 0%, rgba(235, 223, 198, 0.85) 55%, rgba(235, 223, 198, 0.65) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(240, 205, 185, 0.95) 0%, rgba(240, 205, 185, 0.85) 55%, rgba(240, 205, 185, 0.65) 100%);
+    --active-tint: rgba(168, 69, 44, 0.1); --active-ring: rgba(168, 69, 44, 0.35);
+}
+
+/* ---------------------------------------------------------------------------
+   Switch and Switch Light: after the Switch Master EmulationStation theme.
+   Beyond colours they bring the theme's font (Oxygen), a night-sky picture
+   behind see-through panels (dark only), hairline rules and a slim bar on
+   the selected source and game.
+   --------------------------------------------------------------------------- */
+@font-face {
+    font-family: 'Oxygen';
+    src: url('/static/themes/switch/Oxygen-Regular.ttf') format('truetype');
+    font-display: swap;
+}
+html:root[data-palette="switch"] {
+    --bg-primary: #2d2d2d; --bg-secondary: rgba(24, 24, 28, 0.58); --bg-tertiary: rgba(255, 255, 255, 0.08);
+    --bg-hover: rgba(255, 255, 255, 0.15); --bg-modal: #2d2d2d;
+    --text-primary: #fefefe; --text-secondary: #b8b8c2;
+    --accent-pink: #fa6122; --accent-orange: #ac42bf; --accent-blue: #ac42bf; --border-color: rgba(255, 255, 255, 0.16); --success: #6bd09a;
+    --card-scrim: linear-gradient(90deg, rgba(40, 40, 44, 0.93) 0%, rgba(40, 40, 44, 0.8) 55%, rgba(40, 40, 44, 0.55) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(74, 30, 84, 0.93) 0%, rgba(74, 30, 84, 0.8) 55%, rgba(74, 30, 84, 0.55) 100%);
+    --switch-rule: rgba(254, 254, 254, 0.55);
+}
+html:root[data-palette="switch-light"] {
+    --bg-primary: #d9d9d9; --bg-secondary: #e9e9e9; --bg-tertiary: #dedede; --bg-hover: #cfcfcf; --bg-modal: #efefef;
+    --text-primary: #222222; --text-secondary: #5c5c5c;
+    --accent-pink: #334ff0; --accent-orange: #3aa5ab; --accent-blue: #334ff0; --border-color: #bcbcbc; --success: #1e8a55;
+    --card-scrim: linear-gradient(90deg, rgba(222, 222, 222, 0.95) 0%, rgba(222, 222, 222, 0.85) 55%, rgba(222, 222, 222, 0.65) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(200, 208, 250, 0.95) 0%, rgba(200, 208, 250, 0.85) 55%, rgba(200, 208, 250, 0.65) 100%);
+    --switch-rule: rgba(34, 34, 34, 0.7);
+}
+html:root[data-palette^="switch"] { --active-tint: var(--bg-hover); --active-ring: transparent; }
+/* The font, everywhere (form controls don't take the page's font by themselves) */
+html:root[data-palette^="switch"] { --ui-font: 'Oxygen', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Ubuntu', sans-serif; }
+/* The background picture, dimmed so text over it stays readable */
+html:root[data-palette="switch"] body {
+    background: linear-gradient(rgba(18, 18, 22, 0.45), rgba(18, 18, 22, 0.45)), url('/static/themes/switch/background.svg') center / cover fixed #2d2d2d;
+}
+html:root[data-palette="switch"] .app-container { background: transparent; }
+html:root[data-palette="switch"] :is(.sidebar-header, .game-list-header) {
+    background: rgba(24, 24, 28, 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+/* Menus and popups that sit over the page are solid */
+html:root[data-palette="switch"] :is([role="menu"], .rm-menu) {
+    --bg-secondary: #29292d; --bg-tertiary: #38383e; --bg-hover: #47474f; --bg-modal: #29292d;
+}
+html:root[data-palette="switch"] :is(option, optgroup) { background-color: #2d2d2d; color: #fefefe; }
+html:root[data-palette^="switch"] .rm-header { border-bottom-color: var(--switch-rule); }
+html:root[data-palette="switch"] .rm-header { background: rgba(24, 24, 28, 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html:root[data-palette^="switch"] .rm-nav a[aria-current="page"] { border-bottom-color: var(--accent-orange); }
+/* Hairlines under each column's heading, as on the theme's game screen */
+html:root[data-palette^="switch"] :is(.sidebar-header-title, .game-list-header-title, .gd-head, .rm-subbar, .page-title) { border-bottom: 1px solid var(--switch-rule); }
+/* The selected source and game: no tinted box, a slim bar beside the name */
+html:root[data-palette^="switch"] :is(.system-item.active, .game-item.active) {
+    background-color: var(--bg-hover); border-left-color: transparent; box-shadow: none; position: relative;
+}
+html:root[data-palette^="switch"] :is(.system-item.active, .game-item.active)::before {
+    content: ''; position: absolute; left: 4px; top: 14%; bottom: 14%; width: 4px; border-radius: 2px;
+    background: var(--accent-orange); z-index: 3;
+}
+html:root[data-palette^="switch"] .system-item.active .system-name { color: var(--accent-pink); }
+
+/* ---------------------------------------------------------------------------
+   Starship themes, after the look of TV science fiction's starship computers.
+   Starship Panels (and its blue version): black, flat colour blocks with round
+   ends, each column's heading an "elbow", buttons as pills with black
+   lettering, tall condensed capitals (Antonio). Starship Bridge (1960s): lit
+   buttons in primary colours, square and chunky, a striped console rule under
+   the header, wide capitals (Michroma). Fonts in static/themes/starship/,
+   under the SIL Open Font License.
+   --------------------------------------------------------------------------- */
+@font-face {
+    font-family: 'Antonio';
+    src: url('/static/themes/starship/Antonio.ttf') format('truetype');
+    font-weight: 100 700;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Michroma';
+    src: url('/static/themes/starship/Michroma-Regular.ttf') format('truetype');
+    font-display: swap;
+}
+html:root[data-palette="panels"] {
+    --lc-a: #ff9900; --lc-b: #cc99cc; --lc-c: #9999ff; --lc-d: #ffcc99; --lc-e: #cc6666; --lc-bar: 10px;
+    --text-primary: #ffcc99; --text-secondary: #9999cc;
+    --accent-pink: #ff9900; --accent-orange: #cc99cc; --accent-blue: #9999ff; --success: #99cc66;
+    --active-tint: #1a1206;
+}
+html:root[data-palette="panels-blue"] {
+    --lc-a: #5b7fc0; --lc-b: #9fb3d9; --lc-c: #8892a8; --lc-d: #e8a33d; --lc-e: #c95a2e; --lc-bar: 6px;
+    --text-primary: #d5e0f5; --text-secondary: #8892a8;
+    --accent-pink: #e8a33d; --accent-orange: #5b7fc0; --accent-blue: #9fb3d9; --success: #7fc29b;
+    --active-tint: #0d1830;
+}
+html:root:is([data-palette="panels"], [data-palette="panels-blue"]) {
+    --bg-primary: #000; --bg-secondary: #000; --bg-tertiary: #0f0f12; --bg-hover: #1c1c22; --bg-modal: #050506;
+    --border-color: #2a2a33;
+    --card-scrim: linear-gradient(90deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.78) 55%, rgba(0, 0, 0, 0.55) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(40, 26, 6, 0.93) 0%, rgba(40, 26, 6, 0.8) 55%, rgba(40, 26, 6, 0.55) 100%);
+    --ui-font: 'Antonio', 'Oswald', 'Roboto Condensed', 'sans-serif-condensed', 'Arial Narrow', 'Liberation Sans Narrow', 'Fira Sans Condensed', 'Ubuntu Condensed', 'DejaVu Sans Condensed', 'DejaVu Sans', sans-serif;
+    scrollbar-color: var(--lc-c) #000;
+}
+html:root[data-palette="panels-blue"] { --card-scrim-active: linear-gradient(90deg, rgba(14, 26, 52, 0.93) 0%, rgba(14, 26, 52, 0.8) 55%, rgba(14, 26, 52, 0.55) 100%); }
+html:root[data-palette^="panels"] :is(body, button, input, select, textarea) { font-stretch: condensed; letter-spacing: 0.03em; }
+html:root[data-palette^="panels"] body { background: #000; }
+/* The header in an elbow opening onto the page: a bar along the top curving down into one on the left */
+html:root[data-palette^="panels"] .rm-header {
+    background: #000; text-transform: uppercase; padding-left: 12px;
+    border: 0 solid var(--lc-a); border-top-width: var(--lc-bar); border-left-width: 26px; border-top-left-radius: 34px;
+}
+html:root[data-palette^="panels"] .rm-brand { color: var(--lc-a); flex-shrink: 1; min-width: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.03em; line-height: 1; }
+html:root[data-palette^="panels"] .rm-brand svg { display: none; }
+html:root[data-palette^="panels"] .rm-brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:root[data-palette^="panels"] .rm-nav { align-self: center; gap: 4px; }
+html:root[data-palette^="panels"] .rm-nav a { color: #000; background: var(--lc-c); border: none; border-radius: 999px; padding: 6px 12px; margin: 0; font-weight: 700; }
+@media (max-width: 700px) {
+    html:root[data-palette^="panels"] .rm-nav { gap: 3px; }
+    html:root[data-palette^="panels"] .rm-nav a { padding: 5px 9px; }
+    html:root[data-palette^="panels"] .rm-btn { padding: 6px 10px; }
+}
+html:root[data-palette^="panels"] .rm-nav a:nth-child(2n) { background: var(--lc-b); }
+html:root[data-palette^="panels"] .rm-nav a:nth-child(3n) { background: var(--lc-d); }
+html:root[data-palette^="panels"] .rm-nav a[aria-current="page"] { background: var(--lc-a); color: #000; }
+html:root[data-palette^="panels"] .rm-nav a:hover { color: #000; filter: brightness(1.15); }
+html:root[data-palette^="panels"] .rm-nav .rm-count { background: #000; color: var(--lc-a); }
+html:root[data-palette^="panels"] :is(.rm-btn, .rm-status) { background: var(--lc-b); color: #000; border: none; border-radius: 999px; font-weight: 700; text-transform: uppercase; padding: 6px 12px; }
+html:root[data-palette^="panels"] .rm-status .rm-dot { box-shadow: 0 0 0 2px #000; }
+html:root[data-palette^="panels"] :is(.rm-btn, .rm-status):hover { background: var(--lc-b); filter: brightness(1.15); }
+html:root[data-palette^="panels"] .rm-menu { background: #000; border: 2px solid var(--lc-c); border-radius: 0 18px 18px 18px; }
+/* Buttons: pills, black lettering */
+html:root[data-palette^="panels"] :is(.btn, .gd-btn) { border: none; border-radius: 999px; color: #000; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+html:root[data-palette^="panels"] :is(.btn-primary, .gd-btn.primary) { background: var(--lc-a); color: #000; }
+html:root[data-palette^="panels"] :is(.btn-secondary, .gd-btn:not(.primary)) { background: var(--lc-c); color: #000; }
+html:root[data-palette^="panels"] :is(.btn, .gd-btn):hover { filter: brightness(1.15); box-shadow: none; }
+html:root[data-palette^="panels"] :is(.btn-secondary, .gd-btn):hover { border-color: transparent; }
+html:root[data-palette^="panels"] .gd-chip.on { background: var(--lc-a); color: #000; border-color: var(--lc-a); }
+/* Each column's heading in an elbow opening onto its list, as the header is */
+html:root[data-palette^="panels"] :is(.sidebar-header-title, .game-list-header-title, .page-title) {
+    border: 0 solid var(--lc-b); border-left-width: 22px; border-top-width: var(--lc-bar); border-top-left-radius: 28px;
+    padding: 8px 0 6px 12px;
+}
+html:root[data-palette^="panels"] .game-list-header-title { border-color: var(--lc-c); }
+html:root[data-palette^="panels"] :is(.sidebar-header h2, .game-list-header h2, .page-title h1, .panel-title) { color: var(--lc-a); font-size: 1.43rem; letter-spacing: 0.08em; }
+/* Sources and games: a coloured cap on the left; the chosen one's in the main colour */
+html:root[data-palette^="panels"] :is(.system-item, .game-item) { border-left: 14px solid var(--lc-c); border-radius: 18px 4px 4px 18px; }
+html:root[data-palette^="panels"] .system-item { background: #0f0f12; }
+html:root[data-palette^="panels"] :is(.system-item.active, .game-item.active) { border-left-color: var(--lc-a); box-shadow: inset 0 0 0 2px var(--lc-a); background-color: var(--active-tint); }
+html:root[data-palette^="panels"] .system-name { text-transform: uppercase; }
+html:root[data-palette^="panels"] .panel { border: 2px solid var(--lc-c); border-radius: 0 18px 18px 18px; }
+/* Fields: black, ringed in colour */
+html:root[data-palette^="panels"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { background: #000; border: 2px solid var(--lc-c); color: var(--text-primary); border-radius: 14px; }
+html:root[data-palette^="panels"] :is(option, optgroup) { background: #000; color: var(--text-primary); }
+html:root[data-palette^="panels"] .cover-tile .cov { border-radius: 22px 6px 22px 6px; }
+
+/* Starship Bridge (1960s) */
+html:root[data-palette="bridge-1960s"] {
+    --br-red: #d6372a; --br-gold: #f0b323; --br-blue: #2f6fdc; --br-green: #2fa35a;
+    --bg-primary: #07070a; --bg-secondary: #0e0e12; --bg-tertiary: #18181e; --bg-hover: #24242c; --bg-modal: #111116;
+    --text-primary: #f2e8cc; --text-secondary: #a59f8e;
+    --accent-pink: #d6372a; --accent-orange: #f0b323; --accent-blue: #2f6fdc; --border-color: #2e2e38; --success: #2fa35a;
+    --card-scrim: linear-gradient(90deg, rgba(14, 14, 18, 0.93) 0%, rgba(14, 14, 18, 0.8) 55%, rgba(14, 14, 18, 0.55) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(70, 18, 14, 0.93) 0%, rgba(70, 18, 14, 0.8) 55%, rgba(70, 18, 14, 0.55) 100%);
+    --active-tint: rgba(214, 55, 42, 0.14); --active-ring: var(--br-red);
+    --br-font: 'Michroma', 'Eurostile', 'Microgramma', 'Bank Gothic', 'Verdana', 'DejaVu Sans', sans-serif;
+    scrollbar-color: var(--br-gold) #07070a;
+}
+/* (Michroma is very wide: it letters the header, headings and buttons; lists and text stay plain) */
+html:root[data-palette="bridge-1960s"] :is(.rm-header, h1, h2, h3, .btn, .gd-btn, .rm-btn, .rm-status) { font-family: var(--br-font); }
+html:root[data-palette="bridge-1960s"] body { background: radial-gradient(ellipse at 50% 30%, #15152a 0%, #07070a 70%) fixed #07070a; }
+/* The header over a row of lit console buttons */
+html:root[data-palette="bridge-1960s"] .rm-header { background: #0e0e12; text-transform: uppercase; letter-spacing: 0.02em; border-bottom: none; font-size: 0.8rem; }
+html:root[data-palette="bridge-1960s"] .rm-nav a { padding: 0 9px; }
+html:root[data-palette="bridge-1960s"] .rm-header::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px;
+    background: repeating-linear-gradient(90deg, var(--br-red) 0 46px, #000 46px 50px, var(--br-gold) 50px 96px, #000 96px 100px,
+                                                 var(--br-blue) 100px 146px, #000 146px 150px, var(--br-green) 150px 196px, #000 196px 200px);
+}
+html:root[data-palette="bridge-1960s"] .rm-brand { color: var(--br-gold); }
+html:root[data-palette="bridge-1960s"] .rm-nav a[aria-current="page"] { color: var(--br-gold); border-bottom-color: var(--br-red); }
+/* Buttons: square, lit from inside */
+html:root[data-palette="bridge-1960s"] :is(.btn, .gd-btn, .rm-btn) {
+    border-radius: 2px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; font-size: 0.8rem;
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+}
+html:root[data-palette="bridge-1960s"] :is(.btn-primary, .gd-btn.primary) { background: var(--br-red); color: #fff; border-color: var(--br-red); }
+html:root[data-palette="bridge-1960s"] :is(.btn-primary, .gd-btn.primary):hover { box-shadow: 0 0 12px rgba(214, 55, 42, 0.7), inset 0 0 0 2px rgba(255, 255, 255, 0.25); background: var(--br-red); }
+html:root[data-palette="bridge-1960s"] .btn-secondary { background: #1f2a44; color: #e3ecff; border-color: var(--br-blue); }
+html:root[data-palette="bridge-1960s"] .rm-btn { border-color: #3a3a46; }
+html:root[data-palette="bridge-1960s"] .rm-btn:hover { border-color: var(--br-gold); box-shadow: 0 0 10px rgba(240, 179, 35, 0.45); }
+/* Headings: gold, wide, over a gold rule */
+html:root[data-palette="bridge-1960s"] :is(.sidebar-header-title, .game-list-header-title, .page-title) { border-bottom: 3px solid var(--br-gold); }
+html:root[data-palette="bridge-1960s"] :is(.sidebar-header h2, .game-list-header h2, .page-title h1, .panel-title) { color: var(--br-gold); letter-spacing: 0.14em; }
+/* Sources and games: a lit edge, red when chosen */
+html:root[data-palette="bridge-1960s"] :is(.system-item, .game-item) { border-left: 6px solid var(--br-blue); border-radius: 2px; }
+html:root[data-palette="bridge-1960s"] :is(.system-item.active, .game-item.active) { border-left-color: var(--br-red); box-shadow: inset 0 0 0 1px var(--br-red), 0 0 12px rgba(214, 55, 42, 0.35); }
+html:root[data-palette="bridge-1960s"] .system-item.active .system-name { color: var(--br-gold); }
+html:root[data-palette="bridge-1960s"] .panel { border-radius: 2px; }

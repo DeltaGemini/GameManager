@@ -4,6 +4,89 @@
     el.addEventListener("change", function () { el.form.submit(); });
   });
 
+  // ------------------------------------------------------------ themes
+  // The header's Theme menu and Settings' Appearance buttons, both from
+  // static/theme.js (window.GMTheme), as RetroManager's ThemeMenu does.
+  var T = window.GMTheme;
+  function swatch(t) {
+    var sw = document.createElement("span");
+    sw.className = "rm-swatch"; sw.setAttribute("aria-hidden", "true");
+    t.swatch.forEach(function (c) { var s = document.createElement("span"); s.style.background = c; sw.appendChild(s); });
+    return sw;
+  }
+  function themeButton(t, role) {
+    var b = document.createElement("button");
+    b.type = "button"; b.dataset.theme = t.key; b.setAttribute("role", role);
+    var label = document.createElement("span"); label.textContent = t.label;
+    b.appendChild(swatch(t)); b.appendChild(label);
+    if (role === "menuitemradio") {
+      var check = document.createElement("span");
+      check.className = "rm-check"; check.setAttribute("aria-hidden", "true"); check.textContent = "✓";
+      b.appendChild(check);
+    }
+    b.addEventListener("click", function () { T.set(t.key); });
+    return b;
+  }
+  function markCurrent() {
+    var key = T.current().key;
+    document.querySelectorAll("button[data-theme]").forEach(function (b) {
+      var on = b.dataset.theme === key;
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      b.classList.toggle("on", on);
+      var check = b.querySelector(".rm-check");
+      if (check) check.style.visibility = on ? "visible" : "hidden";
+    });
+  }
+  if (T) {
+    document.querySelectorAll("[data-theme-menu]").forEach(function (wrap) {
+      var btn = wrap.querySelector("button"), menu = wrap.querySelector("[role=menu]");
+      T.THEMES.forEach(function (t) { menu.appendChild(themeButton(t, "menuitemradio")); });
+      btn.hidden = false;
+      function items() { return Array.prototype.slice.call(menu.querySelectorAll("button")); }
+      function open(show) {
+        menu.hidden = !show; btn.setAttribute("aria-expanded", show ? "true" : "false");
+        if (show) { var cur = menu.querySelector("[aria-checked=true]") || items()[0]; cur.focus(); }
+      }
+      btn.addEventListener("click", function () { open(menu.hidden); });
+      menu.addEventListener("click", function (e) { if (e.target.closest("button")) { open(false); btn.focus(); } });
+      menu.addEventListener("keydown", function (e) {
+        var list = items(), i = list.indexOf(document.activeElement);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length].focus();
+        } else if (e.key === "Home" || e.key === "End") {
+          e.preventDefault(); list[e.key === "Home" ? 0 : list.length - 1].focus();
+        } else if (e.key === "Escape" || e.key === "Tab") {
+          open(false); if (e.key === "Escape") btn.focus();
+        }
+      });
+      document.addEventListener("mousedown", function (e) { if (!menu.hidden && !wrap.contains(e.target)) open(false); });
+    });
+    document.querySelectorAll("[data-theme-picker]").forEach(function (box) {
+      T.THEMES.forEach(function (t) { box.appendChild(themeButton(t, "radio")); });
+    });
+    markCurrent();
+    window.addEventListener("gamemanager:theme", markCurrent);
+    // Another tab chose a theme: follow it
+    window.addEventListener("storage", function (e) { if (e.key === T.STORE) T.set(T.current().key); });
+  }
+
+  // ------------------------------------------------------ keyboard keys
+  // As in RetroManager: / to search, Esc to close the chosen game
+  document.addEventListener("keydown", function (e) {
+    var t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var box = document.querySelector("[data-search-key]");
+      if (box) { e.preventDefault(); box.focus(); box.select(); }
+    } else if (e.key === "Escape" && !typing && !document.querySelector(".rm-menu:not([hidden])")) {
+      var app = document.querySelector(".app-container[data-close-href]");
+      if (app) window.location.href = app.dataset.closeHref;
+    }
+  });
+  // Keep the chosen game in view in its list
+  var chosen = document.querySelector(".game-item.active, .cover-tile.active");
+  if (chosen && chosen.scrollIntoView) chosen.scrollIntoView({ block: "nearest" });
+
   var input = document.getElementById("check-input");
   var out = document.getElementById("check-results");
   if (!input || !out) return;

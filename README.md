@@ -10,11 +10,15 @@ to each store page and to the matching RetroManager entry, and answers
 
 ## What it does (phase 1)
 
-- **Library**: a cover grid with search, and filters for owned or wishlist,
-  PC stores, consoles or retro, and individual sources.
-- **Game page**: store badges with links out, release year, developer,
-  description, DLC and expansions (owned or not), and which store entries were
-  merged into it.
+- **Library**: laid out like RetroManager's. Sources down the left (each
+  with its counts), the games in the middle as a list or a cover grid, and the
+  chosen game on the right. Filters for owned or wishlist, PC stores, consoles
+  or retro, and individual sources. Press `/` to search and `Esc` to close
+  the chosen game. On a phone it shows one column at a time; on a TV
+  everything is drawn larger.
+- **A game** (`/game/<id>`, or chosen in the Library): store links out,
+  release year, developer, description, DLC and expansions (owned or not),
+  and which store entries were merged into it.
 - **Do I own it?**: a quick search that ignores edition names
   ("Definitive Edition", "Gold") and suggests close matches.
 - **Duplicates**: the same game bought on two stores, or sold under an edition
@@ -25,6 +29,11 @@ to each store page and to the matching RetroManager entry, and answers
   SET, MISSING or EXPIRED OR REJECTED, never their values. Per-integration
   switches for enabled, wishlist and DLC; general switches for showing DLC,
   IGDB metadata and the auto-sync schedule.
+- **Themes**: the same eleven colour themes as RetroManager (Midnight,
+  Daylight, Black, Slate, Terminal, Sepia, Switch, Switch Light, Starship
+  Panels, Starship Panels · Blue, Starship Bridge · 1960s), from the 🎨 Theme
+  menu in the header or Settings > Appearance. The choice is remembered in each
+  browser, so a TV and a phone can each have their own.
 
 | Integration | Phase 1 | How |
 | --- | --- | --- |
@@ -253,3 +262,18 @@ gamemanager/
 scripts/            personal-data check, demo seed
 tests/              made-up fixtures only
 ```
+
+The page styles follow RetroManager's front end and use its class names
+(`rm-header`, `sidebar`, `system-item`, `game-item`, `btn-primary`, `gd-...`)
+and colour tokens (`--bg-primary`, `--accent-pink` ...), so a theme rule from
+RetroManager's `header.css` carries over as it is. `static/theme.js` holds the
+theme list, `static/themes.css` the palettes and `static/app.css` the layout.
+
+### Credits
+
+| What | Where | Author | Licence |
+| --- | --- | --- | --- |
+| Oxygen font (Switch themes) | `gamemanager/static/themes/switch/Oxygen-Regular.ttf` | Vernon Adams | SIL Open Font License 1.1 (`OFL.txt` beside it) |
+| Antonio font (Starship Panels themes) | `gamemanager/static/themes/starship/Antonio.ttf` | The Antonio Project Authors | SIL Open Font License 1.1 (`Antonio-OFL.txt`) |
+| Michroma font (Starship Bridge theme) | `gamemanager/static/themes/starship/Michroma-Regular.ttf` | The Michroma Project Authors | SIL Open Font License 1.1 (`Michroma-OFL.txt`) |
+| Night-sky background (Switch theme) | `gamemanager/static/themes/switch/background.svg` | Drawn for RetroManager by its `tools/make_background.py` | Same as RetroManager |

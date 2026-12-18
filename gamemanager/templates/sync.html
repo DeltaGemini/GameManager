@@ -1,37 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Sync · GameManager{% endblock %}
 {% block content %}
-<section aria-label="Sync status">
-  <div class="headrow">
-    <div>
-      <h1>Sync status</h1>
-      <p class="muted">Importers run on the home server on a schedule, so the library is there even when the gaming PC is off.</p>
-    </div>
-    <form method="post" action="/sync/all"><button class="btn primary" type="submit">Sync all now</button></form>
+<section aria-labelledby="page-h" class="page">
+  <div class="page-title">
+    <h1 id="page-h">Sync status</h1>
+    <form method="post" action="/sync/all"><button class="btn btn-primary" type="submit">Sync all now</button></form>
   </div>
+  <p class="page-intro">Importers run on the home server on a schedule, so the library is there even when the gaming PC is off.</p>
   <div class="cards">
     {% for c in cards + [meta] %}
     <div class="panel card">
       <div class="card-head">
-        <span class="card-title"><span class="sq big src-{{ c.key }}"></span>{{ c.info.label }}</span>
+        <span class="card-title"><span class="sq src-{{ c.key }}"></span>{{ c.info.label }}</span>
         <span class="status st-{{ c.status_cls }}">{{ c.status }}</span>
       </div>
-      <div class="small soft">{{ c.method }}</div>
+      <div class="small">{{ c.method }}</div>
       <div class="small muted metarow">{% if c.count is not none %}<span>{{ c.count }} game{{ "" if c.count == 1 else "s" }}</span>{% endif %}<span>Last sync: {{ c.state.last_sync_at or 'never' }}{% if c.state.last_sync_at %} UTC{% endif %}</span></div>
       {% if c.state.message and c.status_cls in ('err', 'ok') and not c.planned %}<div class="small {% if c.status_cls == 'err' %}txt-err{% else %}muted{% endif %}">{{ c.state.message }}</div>{% endif %}
       <div class="actions">
         {% if not c.planned and c.configured and c.status != 'OFF' %}
-        <form method="post" action="/sync/{{ c.key }}"><input type="hidden" name="back" value="/sync"><button class="btn" type="submit"{% if c.status == 'SYNCING' %} disabled{% endif %}>{% if c.status == 'SYNCING' %}Syncing…{% else %}Sync now{% endif %}</button></form>
+        <form method="post" action="/sync/{{ c.key }}"><input type="hidden" name="back" value="/sync"><button class="btn btn-secondary btn-small" type="submit"{% if c.status == 'SYNCING' %} disabled{% endif %}>{% if c.status == 'SYNCING' %}Syncing…{% else %}Sync now{% endif %}</button></form>
         {% endif %}
-        {% if c.planned %}<a class="btn" href="#manual-add">Add a game by hand</a>{% endif %}
-        <a class="btn ghost" href="/settings?i={{ c.key }}">Manage</a>
+        {% if c.planned %}<a class="btn btn-secondary btn-small" href="#manual-add">Add a game by hand</a>{% endif %}
+        <a class="linkbtn" href="/settings?i={{ c.key }}">Manage</a>
       </div>
     </div>
     {% endfor %}
   </div>
 
-  <form id="manual-add" class="panel form narrow" method="post" action="/manual">
-    <h2>Add a game by hand</h2>
+  <form id="manual-add" class="panel form form-narrow" method="post" action="/manual">
+    <h2 class="panel-title">Add a game by hand</h2>
     <p class="small muted">For Switch, physical discs and anything without an importer yet.</p>
     <label class="field">Title<input name="title" required maxlength="200" placeholder="Game title"></label>
     <label class="field">Where you own it
@@ -41,7 +39,7 @@
     <label class="field">Status
       <select name="status"><option value="owned">Owned</option><option value="wishlist">Wishlist</option></select>
     </label>
-    <button class="btn primary" type="submit">Add to library</button>
+    <button class="btn btn-primary" type="submit">Add to library</button>
   </form>
 </section>
 {% endblock %}

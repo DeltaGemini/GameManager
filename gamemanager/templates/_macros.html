@@ -17,3 +17,9 @@
   <input type="checkbox" class="switch" name="{{ name }}" value="1"{% if on %} checked{% endif %}{% if disabled %} disabled{% endif %}>
 </label>
 {%- endmacro %}
+
+{# A source's tile, as RetroManager draws a system's: its colour, an icon and its short name #}
+{% macro source_tile(key) -%}
+{%- set s = src(key) -%}
+<span class="system-tile src-{{ key }}" aria-hidden="true"><span class="ic">{{ group_icon(s.group) }}</span><span class="lbl">{{ s.short }}</span></span>
+{%- endmacro %}

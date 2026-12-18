@@ -33,6 +33,7 @@ class ImportedItem:
     status: str = "owned"  # 'owned' or 'wishlist'
     kind: str = "game"  # 'game' or 'dlc'
     parent_external_id: str | None = None  # for DLC: the base game's id in the same source
+    parent_title: str | None = None  # for DLC: the base game's title, if its id is not known
     store_url: str | None = None
     platform: str | None = None  # e.g. a console or retro system name
     year: int | None = None
@@ -64,6 +65,13 @@ class Importer:
     credentials: ClassVar[tuple[Credential, ...]] = ()
     supports_wishlist: ClassVar[bool] = False
     supports_dlc: ClassVar[bool] = False
+    # How it is set up: 'env' (values in the server env file), 'login' (a
+    # one-time sign-in from Settings) or 'file' (a list uploaded in Settings).
+    setup: ClassVar[str] = "env"
+    # Status shown while it is not set up: 'setup' (needs setup) or 'manual'.
+    unconfigured_status: ClassVar[str] = "setup"
+    # Plain-language notes shown in Settings (what is unofficial, what may break).
+    notes: ClassVar[tuple[str, ...]] = ()
 
     def __init__(self, config: Config, client: httpx.Client | None = None):
         self.config = config

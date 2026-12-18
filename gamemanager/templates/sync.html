@@ -21,7 +21,10 @@
         {% if not c.planned and c.configured and c.status != 'OFF' %}
         <form method="post" action="/sync/{{ c.key }}"><input type="hidden" name="back" value="/sync"><button class="btn btn-secondary btn-small" type="submit"{% if c.status == 'SYNCING' %} disabled{% endif %}>{% if c.status == 'SYNCING' %}Syncing…{% else %}Sync now{% endif %}</button></form>
         {% endif %}
-        {% if c.planned %}<a class="btn btn-secondary btn-small" href="#manual-add">Add a game by hand</a>{% endif %}
+        {% if c.setup == 'login' and not c.configured and c.status != 'OFF' %}<a class="btn btn-primary btn-small" href="/settings?i={{ c.key }}">Connect</a>{% endif %}
+        {% if c.setup == 'file' and not c.configured and c.status != 'OFF' %}<a class="btn btn-secondary btn-small" href="/settings?i={{ c.key }}">Upload a list</a>{% endif %}
+        {% if c.planned or c.manual %}<a class="btn btn-secondary btn-small" href="#manual-add">Add a game by hand</a>{% endif %}
+        {% if c.status == 'CHECK CREDENTIALS' and c.setup == 'login' %}<a class="btn btn-primary btn-small" href="/settings?i={{ c.key }}">Connect again</a>{% endif %}
         <a class="linkbtn" href="/settings?i={{ c.key }}">Manage</a>
       </div>
     </div>

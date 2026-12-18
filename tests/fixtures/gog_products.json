@@ -1,0 +1,8 @@
+[
+  {"id": 1001, "title": "Copper Saints", "slug": "copper_saints", "game_type": "game", "links": {"product_card": "https://www.gog.com/en/game/copper_saints"}, "dlcs": {"products": [{"id": 1004}]}},
+  {"id": 1002, "title": "Copper Saints - Soundtrack", "slug": "copper_saints_soundtrack", "game_type": "dlc", "links": {}},
+  {"id": 1003, "title": "Lumen Harbor", "slug": "lumen_harbor", "game_type": "game", "links": {"product_card": "https://www.gog.com/en/game/lumen_harbor"}, "dlcs": []},
+  {"id": 1004, "title": "Copper Saints: Bell Tower", "slug": "copper_saints_bell_tower", "game_type": "dlc", "links": {}},
+  {"id": 1005, "title": "Copper Saints Bundle", "slug": "copper_saints_bundle", "game_type": "pack", "links": {}},
+  {"id": 1010, "title": "Glass Orchard", "slug": "glass_orchard", "game_type": "game", "links": {"product_card": "https://www.gog.com/en/game/glass_orchard"}}
+]

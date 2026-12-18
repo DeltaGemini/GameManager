@@ -3,43 +3,40 @@
 from __future__ import annotations
 
 from .base import Importer, PlannedIntegration
+from .epic import EpicImporter
+from .files import EAImporter, SwitchImporter, UbisoftImporter
+from .gog import GOGImporter
 from .retromanager import RetroManagerImporter
 from .steam import SteamImporter
 
-IMPORTERS: dict[str, type[Importer]] = {cls.key: cls for cls in (SteamImporter, RetroManagerImporter)}
+IMPORTERS: dict[str, type[Importer]] = {
+    cls.key: cls
+    for cls in (
+        SteamImporter,
+        EpicImporter,
+        GOGImporter,
+        UbisoftImporter,
+        EAImporter,
+        SwitchImporter,
+        RetroManagerImporter,
+    )
+}
 
 # Shown in the library filters and in Settings so the whole picture is visible.
-# Manual entries work for every source today; automatic import comes later.
+# Manual entries work for these today; automatic import is planned for phase 3
+# (see docs/phase3-console-importers.md).
 PLANNED: dict[str, PlannedIntegration] = {
     p.key: p
     for p in (
-        PlannedIntegration(
-            "epic",
-            "Epic Games",
-            "pc",
-            "EPIC",
-            "#D0D4DC",
-            "Planned: legendary CLI on the server, using its saved login.",
-        ),
-        PlannedIntegration(
-            "gog",
-            "GOG",
-            "pc",
-            "GOG",
-            "#B57EDC",
-            "Planned: GOG library API with a token stored on the server.",
-        ),
-        PlannedIntegration(
-            "ubi", "Ubisoft Connect", "pc", "UBI", "#5AA7FF", "Planned: CSV import (no public API)."
-        ),
-        PlannedIntegration("ea", "EA app", "pc", "EA", "#FF7A66", "Planned: CSV import (no public API)."),
         PlannedIntegration(
             "psn",
             "PlayStation",
             "console",
             "PS",
             "#5C86E8",
-            "Planned: PSN API with an access token from the server env file.",
+            "Planned for phase 3: purchased games from PlayStation Network (not PS Plus), "
+            "with a one-time sign-in from Settings.",
+            phase="Phase 3",
         ),
         PlannedIntegration(
             "xbox",
@@ -47,16 +44,9 @@ PLANNED: dict[str, PlannedIntegration] = {
             "console",
             "XBOX",
             "#6CC04A",
-            "Planned: Xbox API with a key from the server env file.",
-        ),
-        PlannedIntegration(
-            "switch",
-            "Nintendo Switch",
-            "console",
-            "NSW",
-            "#E8505B",
-            "Manual entries. Nintendo has no API to import from.",
-            phase="Manual only",
+            "Planned for phase 3: Xbox games you bought (not Game Pass), with a one-time "
+            "Microsoft sign-in from Settings.",
+            phase="Phase 3",
         ),
     )
 }

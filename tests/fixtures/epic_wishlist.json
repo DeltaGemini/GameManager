@@ -1,0 +1,4 @@
+{"data": {"Wishlist": {"wishlistItems": {"elements": [
+  {"offerId": "offer-vessel", "namespace": "nsvessel", "offer": {"title": "Vessel of Nine", "offerType": "BASE_GAME", "productSlug": null, "urlSlug": "vessel-of-nine-x1", "catalogNs": {"mappings": [{"pageSlug": "vessel-of-nine", "pageType": "productHome"}]}}},
+  {"offerId": "offer-empty", "namespace": "nsx", "offer": {"title": ""}}
+]}}}}

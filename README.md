@@ -8,7 +8,7 @@ GameManager never launches games. It shows what you own and where, links out
 to each store page and to the matching RetroManager entry, and answers
 "Do I own this?" while you shop.
 
-## What it does (phase 1)
+## What it does
 
 - **Library**: laid out like RetroManager's. Sources down the left (each
   with its counts), the games in the middle as a list or a cover grid, and the
@@ -35,17 +35,29 @@ to each store page and to the matching RetroManager entry, and answers
   menu in the header or Settings > Appearance. The choice is remembered in each
   browser, so a TV and a phone can each have their own.
 
-| Integration | Phase 1 | How |
+| Integration | Status | How |
 | --- | --- | --- |
 | Steam | Automatic | Official Steam Web API (owned games and wishlist) |
+| Epic Games | Automatic, **unofficial** | One-time sign-in from Settings; Epic's launcher services (owned games, DLC, wishlist) |
+| GOG | Automatic, **unofficial** | One-time sign-in from Settings; GOG Galaxy's services (owned games, DLC, wishlist) |
+| Ubisoft Connect, EA app | Uploaded list | CSV or JSON file uploaded in Settings (no public APIs) |
+| Nintendo Switch | Manual entries or uploaded list | Nintendo has no API |
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
+| PlayStation, Xbox | Manual entries for now | Importers designed for phase 3 ([notes](docs/phase3-console-importers.md)) |
 | IGDB metadata | Automatic, off by default | Covers, descriptions, years, developers, DLC lists |
-| Nintendo Switch | Manual entries | Nintendo has no API |
-| Epic, GOG, PlayStation, Xbox | Manual entries for now | Importers planned |
-| Ubisoft Connect, EA app | Manual entries for now | CSV import planned |
 
 Subscription libraries (Game Pass, PS Plus and similar) are never imported.
-Only games you bought.
+Only games you bought (free games you claimed on Epic or GOG count as yours).
+
+**What is unofficial and may break.** Epic and GOG publish no library API for
+other apps. GameManager uses the same sign-in and library calls as the
+open-source launchers legendary, Heroic and lgogdownloader, with the stores'
+own public launcher client IDs. The stores can change these at any time. When
+that happens, that store's sync stops with a plain message on the Sync page
+(and the header shows "needs attention"), its games stay in the library, and
+the other integrations carry on. The wishlist calls are the most fragile part:
+if one fails, owned games still import and the message says "Wishlist
+skipped".
 
 ## Keeping personal data out of this repository
 
@@ -56,6 +68,10 @@ addresses.
 - Secrets and addresses live only in `.env` on the server (gitignored). The app
   reads them from the environment and never stores them in the database or
   shows them in a page.
+- Store logins (Epic, GOG) are kept as owner-only files in the data volume
+  (`/data/tokens/`), never in the library database, never shown in a page,
+  never written to the logs (the HTTP client's request log is switched off
+  because some sign-in calls carry a code in the address).
 - The library database lives in a Docker volume on the server, never in git.
 - Test fixtures and the demo seed use made-up games only.
 - `scripts/check_personal_data.py` refuses Steam account numbers, IP addresses,
@@ -159,7 +175,10 @@ change settings through your browser.
 
 ### Backups
 
-The whole library is one SQLite file in the `gamemanager-data` volume:
+The whole library is one SQLite file in the `gamemanager-data` volume. The
+volume also holds the Epic and GOG logins (`/data/tokens/`) and uploaded lists
+(`/data/imports/`); a backup of the whole volume therefore contains logins, so
+keep it private. Backing up only the database, as below, leaves them out:
 
 ```sh
 docker compose exec gamemanager python -c \
@@ -184,6 +203,73 @@ Keep backups on the server or your own storage, never in this repository.
 Owned games and the wishlist are imported. The public Web API does not list
 which DLC you own, so owned Steam DLC is not shown yet; DLC lists from IGDB
 still appear as "not owned". Wishlisted DLC is shown under its base game.
+
+### Epic Games (unofficial)
+
+No env values needed. In GameManager, open **Settings → Epic Games**:
+
+1. Press **Open Epic sign-in**. Epic's own page opens in a new tab (a phone
+   works fine).
+2. Sign in. Epic then shows a short page of text containing
+   `"authorizationCode":"…"`.
+3. Copy the code (or the whole page), paste it into the box in Settings and
+   press **Connect** within a few minutes. The first sync starts by itself.
+
+Owned games and DLC come from Epic's library, names from Epic's public
+catalogue (cached in the data volume so later syncs are quick), and the
+wishlist from Epic's store. Unreal Engine marketplace items and mods are left
+out. Store links go to the game's Epic page, or to an Epic store search when
+Epic doesn't say which page it is.
+
+The login refreshes itself on every sync, so with auto-sync on it keeps
+working. If auto-sync is off for several weeks, or you change your Epic
+password, Settings shows **EXPIRED OR REJECTED**: repeat the three steps.
+**Disconnect** deletes the login from the server (tick the box to also remove
+the imported games). If Epic ever changes its launcher client, set
+`EPIC_CLIENT_ID` and `EPIC_CLIENT_SECRET` in the env file to the new public
+values.
+
+### GOG (unofficial)
+
+No env values needed. In GameManager, open **Settings → GOG**:
+
+1. Press **Open GOG sign-in** and sign in to GOG in the new tab.
+2. The tab lands on a mostly blank page whose address starts with
+   `embed.gog.com/on_login_success` and contains `code=`.
+3. Copy that whole address, paste it into Settings and press **Connect**
+   within a few minutes.
+
+Owned games and DLC come from your GOG account, names and store pages from
+GOG's public catalogue, and the wishlist from your GOG account. Bundles
+(packs) are left out, since the games in them are listed on their own. DLC is
+shown under its base game. `GOG_CLIENT_ID` and `GOG_CLIENT_SECRET` can
+override GOG Galaxy's public client if GOG changes it.
+
+### Ubisoft Connect, EA app and Switch lists
+
+Ubisoft, EA and Nintendo have no API to read a library from, so these take a
+list. In **Settings → Ubisoft Connect** (or EA app, or Nintendo Switch),
+upload a CSV or JSON file. Uploading again replaces the list: games missing
+from the new file leave the library, and games you added by hand stay.
+
+CSV columns, in any order, with a header row (only `title` is required; a
+file of bare titles with no header also works):
+
+| Column | Values |
+| --- | --- |
+| `title` | The game's name |
+| `status` | `owned` (default) or `wishlist` |
+| `type` | `game` (default) or `dlc` |
+| `base_game` | For DLC: the base game's title (from any store) |
+| `store_url` | The game's store page, `https://` only (optional) |
+| `platform` | Such as `Cartridge` or `Digital` (optional) |
+
+JSON is a list of objects with the same keys, or `{"games": [...]}`. Settings
+has a template to download. Ubisoft games without a `store_url` link to a
+Ubisoft Store search.
+
+Switch games can also still be added one at a time with **Add a game by
+hand** on the Sync page.
 
 ### RetroManager
 
@@ -237,8 +323,10 @@ GM_DB_PATH=/tmp/gm-demo.db GM_SCHEDULER=off GM_LISTEN_HOST=127.0.0.1 python -m g
 
 ### Adding an importer
 
-1. Subclass `Importer` in `gamemanager/importers/` (see `steam.py`). Declare
-   its `credentials` (env variable names only) and implement `fetch()`, which
+1. Subclass `Importer` in `gamemanager/importers/` (see `steam.py`), or
+   `LoginImporter` for a store with a sign-in (see `epic.py`, `gog.py`), or
+   `FileImporter` for an uploaded list (see `files.py`). Declare its
+   `credentials` (env variable names only) and implement `fetch()`, which
    returns `ImportedItem`s. Raise `ImporterError(..., auth=True)` for rejected
    credentials, and never put a secret in an error message.
 2. Register it in `IMPORTERS` in `gamemanager/importers/__init__.py` and remove
@@ -255,11 +343,13 @@ gamemanager/
   web.py            routes and page data
   library.py        queries, import rules, duplicates, merging
   sync.py           runs importers, records status, background schedule
-  importers/        Steam, RetroManager, and the planned list
+  importers/        Steam, Epic, GOG, uploaded lists, RetroManager, planned
+  vault.py          login tokens and uploaded lists in the data volume
   metadata/igdb.py  IGDB covers and details
   netguard.py       home-network guard and security headers
   templates/, static/
 scripts/            personal-data check, demo seed
+docs/               design notes (phase 3: PlayStation and Xbox)
 tests/              made-up fixtures only
 ```
 

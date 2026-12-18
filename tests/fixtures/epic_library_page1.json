@@ -1,0 +1,11 @@
+{
+  "responseMetadata": {"nextCursor": "fake-cursor-2"},
+  "records": [
+    {"namespace": "nsharbor", "catalogItemId": "eitem-harbor", "appName": "HarborApp", "sandboxType": "PUBLIC", "recordType": "APPLICATION"},
+    {"namespace": "nsharbor", "catalogItemId": "eitem-harbor-tide", "appName": "HarborTide", "sandboxType": "PUBLIC", "recordType": "APPLICATION"},
+    {"namespace": "nslantern", "catalogItemId": "eitem-lantern", "appName": "LanternApp", "sandboxType": "PUBLIC", "recordType": "APPLICATION"},
+    {"namespace": "ue", "catalogItemId": "eitem-engine-asset", "appName": "SomeAsset", "sandboxType": "PUBLIC", "recordType": "APPLICATION"},
+    {"namespace": "nsprivate", "catalogItemId": "eitem-private", "appName": "PrivateBuild", "sandboxType": "PRIVATE", "recordType": "APPLICATION"},
+    {"namespace": "nsmods", "catalogItemId": "eitem-mod", "appName": "ModPack", "sandboxType": "PUBLIC", "recordType": "APPLICATION"}
+  ]
+}

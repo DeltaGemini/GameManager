@@ -19,6 +19,10 @@ from .metadata.igdb import IGDBClient
 from .settings_store import Settings
 
 log = logging.getLogger("gamemanager.sync")
+# httpx logs every request address at INFO. Some sign-in calls carry a one-time
+# code or a token in the address, so keep its request log quiet.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 META_KEY = "meta"
 
@@ -64,6 +68,14 @@ class SyncService:
             "last_sync_at = COALESCE(excluded.last_sync_at, integration_state.last_sync_at), "
             "last_count = COALESCE(excluded.last_count, integration_state.last_count)",
             (key, status, message, _now() if synced else None, count),
+        )
+
+    def mark(self, key: str, status: str, message: str | None) -> None:
+        """Set an integration's status and message, keeping its last sync time."""
+        self.db.execute(
+            "INSERT INTO integration_state(source, status, message) VALUES (?, ?, ?) "
+            "ON CONFLICT(source) DO UPDATE SET status = excluded.status, message = excluded.message",
+            (key, status, message),
         )
 
     def is_running(self, key: str) -> bool:

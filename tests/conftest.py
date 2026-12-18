@@ -69,10 +69,103 @@ def retro_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404, json={"success": False})
 
 
+# Made-up Epic and GOG logins. None of these are real codes or tokens.
+EPIC_CODE = "FAKE-EPIC-CODE-0001"
+EPIC_ACCESS = "fake-epic-access-token"
+EPIC_REFRESH = "fake-epic-refresh-token"
+EPIC_ACCESS_2 = "fake-epic-access-token-renewed"
+GOG_CODE = "FAKE-GOG-CODE-0001"
+GOG_ACCESS = "fake-gog-access-token"
+GOG_REFRESH = "fake-gog-refresh-token"
+BROKEN = {"epic_wishlist": False, "epic_refresh": False}
+
+
+def epic_handler(request: httpx.Request) -> httpx.Response:
+    host, path = request.url.host, request.url.path
+    if host.startswith("account-public-service"):
+        if not request.headers.get("authorization", "").startswith("Basic "):
+            return httpx.Response(401, json={"errorCode": "errors.com.epicgames.common.oauth.invalid_client"})
+        form = dict(httpx.QueryParams(request.content.decode()))
+        good = (form.get("grant_type") == "authorization_code" and form.get("code") == EPIC_CODE) or (
+            form.get("grant_type") == "refresh_token"
+            and form.get("refresh_token") == EPIC_REFRESH
+            and not BROKEN["epic_refresh"]
+        )
+        if not good or form.get("token_type") != "eg1":
+            return httpx.Response(
+                400, json={"errorCode": "errors.com.epicgames.account.oauth.authorization_code_not_found"}
+            )
+        access = EPIC_ACCESS if form["grant_type"] == "authorization_code" else EPIC_ACCESS_2
+        return httpx.Response(
+            200,
+            json={
+                "access_token": access,
+                "expires_in": 7200,
+                "refresh_token": EPIC_REFRESH,
+                "refresh_expires": 1987200,
+                "account_id": "fake-account",
+                "displayName": "Fictional Player",
+            },
+        )
+    if request.headers.get("authorization") not in (f"bearer {EPIC_ACCESS}", f"bearer {EPIC_ACCESS_2}"):
+        return httpx.Response(
+            401, json={"errorCode": "errors.com.epicgames.common.authentication.token_verification_failed"}
+        )
+    if host.startswith("library-service"):
+        page = 2 if request.url.params.get("cursor") == "fake-cursor-2" else 1
+        return httpx.Response(200, json=load_fixture(f"epic_library_page{page}.json"))
+    if host.startswith("catalog-public-service"):
+        item = request.url.params.get("id")
+        catalog = load_fixture("epic_catalog.json")
+        if item not in catalog:
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={item: catalog[item]})
+    if host == "launcher.store.epicgames.com" and path == "/graphql":
+        if BROKEN["epic_wishlist"]:
+            return httpx.Response(403, text="<html>Access denied</html>")
+        return httpx.Response(200, json=load_fixture("epic_wishlist.json"))
+    return httpx.Response(404)
+
+
+def gog_handler(request: httpx.Request) -> httpx.Response:
+    host, path, params = request.url.host, request.url.path, request.url.params
+    if host == "auth.gog.com" and path == "/token":
+        good = (params.get("grant_type") == "authorization_code" and params.get("code") == GOG_CODE) or (
+            params.get("grant_type") == "refresh_token" and params.get("refresh_token") == GOG_REFRESH
+        )
+        if not good or not params.get("client_secret"):
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        return httpx.Response(
+            200,
+            json={
+                "access_token": GOG_ACCESS,
+                "expires_in": 3600,
+                "refresh_token": GOG_REFRESH,
+                "user_id": "fake",
+            },
+        )
+    if host == "api.gog.com" and path == "/products":
+        wanted = set(params.get("ids", "").split(","))
+        return httpx.Response(
+            200, json=[p for p in load_fixture("gog_products.json") if str(p["id"]) in wanted]
+        )
+    if request.headers.get("authorization") != f"Bearer {GOG_ACCESS}":
+        return httpx.Response(401, json={"error": "invalid_token"})
+    if path == "/user/data/games":
+        return httpx.Response(200, json=load_fixture("gog_owned.json"))
+    if path == "/user/wishlist.json":
+        return httpx.Response(200, json=load_fixture("gog_wishlist.json"))
+    return httpx.Response(404)
+
+
 def mock_client() -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.steampowered.com":
             return steam_handler(request)
+        if request.url.host.endswith("epicgames.com"):
+            return epic_handler(request)
+        if request.url.host.endswith("gog.com"):
+            return gog_handler(request)
         if request.url.host == "retromanager.test":
             return retro_handler(request)
         if request.url.host == "webpage.test":
@@ -88,10 +181,18 @@ def mock_client() -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
+@pytest.fixture(autouse=True)
+def reset_broken():
+    for k in BROKEN:
+        BROKEN[k] = False
+    yield
+
+
 @pytest.fixture
-def env():
+def env(tmp_path):
     return {
         "GM_DB_PATH": ":memory:",
+        "GM_DATA_DIR": str(tmp_path / "data"),
         "GM_SCHEDULER": "off",
         "STEAM_API_KEY": FAKE_SECRET,
         "STEAM_ACCOUNT_ID": FAKE_ACCOUNT,

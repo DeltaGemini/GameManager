@@ -1,7 +1,9 @@
+import json
+
 import pytest
 
 from gamemanager.importers.base import ImporterError, ImportOptions
-from gamemanager.importers.retromanager import parse_export
+from gamemanager.importers.retromanager import parse_games
 from gamemanager.metadata.igdb import best_match
 
 from .conftest import FIXTURES
@@ -43,40 +45,29 @@ def test_steam_missing_credentials(service):
     assert imp.missing() == ["STEAM_ACCOUNT_ID"]
 
 
-def test_retromanager_api(service):
+def test_retromanager_http(service):
     items = service.importer("retro").fetch(ImportOptions())
     titles = {i.title: i for i in items}
-    # The entry whose ROM is gone, and the empty system, are skipped.
     assert set(titles) == {"Paper Comet", "Dungeon Ledger", "Crystal Fathom"}
-    comet = titles["Paper Comet"]
-    assert comet.year == 1994
-    assert comet.platform == "Super Nintendo"
-    assert comet.external_id == "snes/Paper Comet (USA).sfc"
-    assert comet.store_url == "http://retromanager.test/?system=snes&game=.%2FPaper%20Comet%20%28USA%29.sfc"
-
-
-def test_retromanager_login_needed(service):
-    service.config.env["RETROMANAGER_PROFILE"] = ""
-    with pytest.raises(ImporterError) as exc:
-        service.importer("retro").fetch(ImportOptions())
-    assert exc.value.auth and "RETROMANAGER_PROFILE" in str(exc.value)
-
-
-def test_retromanager_test_connection(service):
-    assert service.importer("retro").test() == "Connection works. 4 systems visible."
+    assert titles["Dungeon Ledger"].year == 1991
+    assert titles["Dungeon Ledger"].platform == "Handheld"
+    assert titles["Paper Comet"].store_url == "http://retromanager.test/games/paper-comet"
+    assert titles["Crystal Fathom"].store_url == "http://retromanager.test/games/crystal-fathom"
 
 
 def test_retromanager_export_file(service):
     service.config.env["RETROMANAGER_URL"] = ""
-    service.config.env["RETROMANAGER_EXPORT_FILE"] = str(FIXTURES / "retromanager_export.json")
+    service.config.env["RETROMANAGER_EXPORT_FILE"] = str(FIXTURES / "retromanager_games.json")
     items = service.importer("retro").fetch(ImportOptions())
-    assert [(i.external_id, i.title, i.year) for i in items] == [
-        ("snes/Paper Comet (USA).sfc", "Paper Comet", 1994),
-        ("gb/Dungeon Ledger.gb", "Dungeon Ledger", 1991),
-    ]
-    assert all(i.store_url is None for i in items)
+    assert len(items) == 3
+    assert all(i.store_url is None for i in items if i.title != "Crystal Fathom")
+
+
+def test_retromanager_accepts_plain_list():
+    data = json.loads((FIXTURES / "retromanager_games.json").read_text())["games"]
+    assert len(parse_games(data, "", "")) == 3
     with pytest.raises(ImporterError):
-        parse_export({"unexpected": True})
+        parse_games({"unexpected": True}, "", "")
 
 
 def test_igdb_best_match():

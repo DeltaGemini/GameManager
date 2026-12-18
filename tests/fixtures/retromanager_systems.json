@@ -1,6 +1,0 @@
-{"success": true, "systems": [
-  {"name": "snes", "full_name": "Super Nintendo", "path": "/roms/snes", "rom_count": 1, "game_count": 1, "missing_metadata_count": 0, "has_gamelist": true},
-  {"name": "gb", "full_name": "Game Boy", "path": "/roms/gb", "rom_count": 2, "game_count": 2, "missing_metadata_count": 0, "has_gamelist": true},
-  {"name": "psx", "full_name": "PlayStation", "path": "/roms/psx", "rom_count": 1, "game_count": 1, "missing_metadata_count": 0, "has_gamelist": true},
-  {"name": "n64", "full_name": "Nintendo 64", "path": "/roms/n64", "rom_count": 0, "game_count": 0, "missing_metadata_count": 0, "has_gamelist": false}
-]}

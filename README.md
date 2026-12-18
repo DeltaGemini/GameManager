@@ -29,7 +29,7 @@ to each store page and to the matching RetroManager entry, and answers
 | Integration | Phase 1 | How |
 | --- | --- | --- |
 | Steam | Automatic | Official Steam Web API (owned games and wishlist) |
-| RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
+| RetroManager | Automatic | Read-only JSON from RetroManager, or a JSON export file |
 | IGDB metadata | Automatic, off by default | Covers, descriptions, years, developers, DLC lists |
 | Nintendo Switch | Manual entries | Nintendo has no API |
 | Epic, GOG, PlayStation, Xbox | Manual entries for now | Importers planned |
@@ -87,8 +87,8 @@ You need Docker with the Compose plugin on the server.
    - `GM_BIND_ADDRESS`: the server's address on your home network. Leave it as
      `127.0.0.1` for a first test on the server itself.
    - `STEAM_API_KEY` and `STEAM_ACCOUNT_ID` (see "Steam" below).
-   - `RETROMANAGER_URL`, plus `RETROMANAGER_PROFILE` if RetroManager's login
-     is on (see "RetroManager" below).
+   - `RETROMANAGER_URL` (and `RETROMANAGER_TOKEN` if it needs one), or
+     `RETROMANAGER_EXPORT_FILE` (see "RetroManager" below).
    - Optionally `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` for covers.
 
 4. Build and start:
@@ -152,24 +152,18 @@ still appear as "not owned". Wishlisted DLC is shown under its base game.
 
 ### RetroManager
 
-GameManager reads RetroManager's own API, read only: `GET /api/systems`, then
-`GET /api/systems/<system>/games` for each system with games. Only entries
-whose ROM file exists are imported, with their system name, release year,
-developer, genre and description. Each game links back to its page in
-RetroManager (`<address>/?system=<system>&game=<rom path>`).
+The importer reads a JSON list of games, read only, from either:
 
-- Set `RETROMANAGER_URL` to RetroManager's address as the GameManager
-  container can reach it, for example `http://<server-address>:5000`.
-- If RetroManager's login is on, set `RETROMANAGER_PROFILE` to a **player**
-  profile. Players sign in without a PIN, and a player can only read the
-  library. Admin profiles need a PIN and are refused on purpose.
-- Instead of the address you can mount a JSON export and set
-  `RETROMANAGER_EXPORT_FILE=/import/retromanager.json` (uncomment the volume
-  line in `docker-compose.yml`). The file holds a list of games, each with
-  `system`, `path` and `name`.
+- `RETROMANAGER_URL` + `RETROMANAGER_GAMES_PATH` (default `/api/games`), with
+  an optional bearer token in `RETROMANAGER_TOKEN`; or
+- a JSON export mounted into the container: uncomment the volume line in
+  `docker-compose.yml` and set `RETROMANAGER_EXPORT_FILE=/import/retromanager.json`.
 
-If both apps run on the same server, `localhost` inside the GameManager
-container means the container itself, so use the server's address.
+The JSON can be a list, or an object with the list under `games`, `items`,
+`roms`, `data` or `results`. Each game needs an id and a title; `system`,
+`year` and `url` are optional (common alternative field names are accepted,
+see `gamemanager/importers/retromanager.py`). Links to each game use the
+game's `url`, or `RETROMANAGER_LINK_TEMPLATE` (default `{base}/games/{id}`).
 
 ### IGDB metadata
 

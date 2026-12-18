@@ -17,6 +17,7 @@ from gamemanager.web import create_app
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_SECRET = "FAKE-not-a-real-key-0000"
 FAKE_ACCOUNT = "00000000000000042"
+STEAM_WISHLIST_BROKEN = False
 
 
 def load_fixture(name: str):
@@ -27,9 +28,17 @@ def steam_handler(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if request.url.params.get("key") != FAKE_SECRET:
         return httpx.Response(403)
+    if path.endswith("/ResolveVanityURL/v1/"):
+        if request.url.params.get("vanityurl") == "fictional-player":
+            return httpx.Response(200, json={"response": {"steamid": FAKE_ACCOUNT, "success": 1}})
+        return httpx.Response(200, json={"response": {"success": 42, "message": "No match"}})
+    if request.url.params.get("steamid") not in (None, FAKE_ACCOUNT):
+        return httpx.Response(400, text="<html><body>Bad Request</body></html>")
     if path.endswith("/GetOwnedGames/v1/"):
         return httpx.Response(200, json=load_fixture("steam_owned.json"))
     if path.endswith("/GetWishlist/v1/"):
+        if STEAM_WISHLIST_BROKEN:
+            return httpx.Response(500)
         return httpx.Response(200, json=load_fixture("steam_wishlist.json"))
     if path.endswith("/GetItems/v1/"):
         return httpx.Response(200, json=load_fixture("steam_store_items.json"))
@@ -66,6 +75,14 @@ def mock_client() -> httpx.Client:
             return steam_handler(request)
         if request.url.host == "retromanager.test":
             return retro_handler(request)
+        if request.url.host == "webpage.test":
+            return httpx.Response(
+                200,
+                text="<!doctype html><title>Some other app</title>",
+                headers={"content-type": "text/html; charset=utf-8"},
+            )
+        if request.url.host == "redirect.test":
+            return httpx.Response(302, headers={"location": "https://redirect.test/login"})
         return httpx.Response(404)
 
     return httpx.Client(transport=httpx.MockTransport(handler))

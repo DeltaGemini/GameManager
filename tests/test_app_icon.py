@@ -19,7 +19,14 @@ def _builder():
 def test_icons_are_up_to_date():
     builder = _builder()
     assert (ICONS / "icon.svg").read_text() == builder.icon(), "run python scripts/make_icon.py"
-    assert (ICONS / "favicon.svg").read_text() == builder.icon(tab=True), "run python scripts/make_icon.py"
+    assert (ICONS / "favicon.svg").read_text() == builder.tab_icon(), "run python scripts/make_icon.py"
+
+
+def test_tab_icon_is_the_header_logo(client):
+    """The tab shows the same pixel controller as the page header."""
+    header = client.get("/").text.split('class="rm-brand"')[1].split("</svg>")[0]
+    for x, y, w, h, colour in _builder().TAB_PIXELS:
+        assert f'<rect x="{x}" y="{y}" width="{w}" height="{h}" class="logo-{colour}"></rect>' in header
 
 
 def test_every_size_is_there():

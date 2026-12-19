@@ -71,6 +71,61 @@
     window.addEventListener("storage", function (e) { if (e.key === T.STORE) T.set(T.current().key); });
   }
 
+  // Settings > Appearance: Screen size (static/theme.js, window.GMScreen)
+  var S = window.GMScreen;
+  if (S) {
+    document.querySelectorAll("[data-screen-picker]").forEach(function (box) {
+      S.SCREENS.forEach(function (sc) {
+        var b = document.createElement("button");
+        b.type = "button"; b.dataset.screen = sc.key; b.setAttribute("role", "radio");
+        var text = document.createElement("span"); text.className = "stack";
+        var label = document.createElement("span"); label.textContent = sc.label;
+        var hint = document.createElement("span"); hint.className = "tiny muted"; hint.textContent = sc.hint;
+        text.appendChild(label); text.appendChild(hint); b.appendChild(text);
+        b.addEventListener("click", function () { S.set(sc.key); });
+        box.appendChild(b);
+      });
+    });
+    var markScreen = function () {
+      var key = S.current().key;
+      document.querySelectorAll("button[data-screen]").forEach(function (b) {
+        var on = b.dataset.screen === key;
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        b.classList.toggle("on", on);
+      });
+    };
+    markScreen();
+    window.addEventListener("gamemanager:screen", markScreen);
+    window.addEventListener("storage", function (e) { if (e.key === S.STORE) S.set(S.current().key); });
+  }
+
+  // Arrow keys (a TV remote's too) move between the rows of a list or the
+  // tiles of the cover grid, so nobody has to Tab through every link.
+  document.addEventListener("keydown", function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var keys = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 };
+    if (!(e.key in keys)) return;
+    var item = document.activeElement && document.activeElement.closest &&
+      document.activeElement.closest(".system-item, .game-item, .cover-tile");
+    if (!item) return;
+    var list = item.parentElement, horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    var siblings = Array.prototype.filter.call(list.children, function (n) { return n.matches("a"); });
+    var i = siblings.indexOf(item), step = keys[e.key];
+    var style = getComputedStyle(list), grid = style.display === "grid";
+    if (grid && !horizontal) {
+      // One row up or down: as many items as fit across
+      var top = item.offsetTop, across = siblings.filter(function (n) { return n.offsetTop === top; }).length || 1;
+      step *= across;
+    } else if (!grid && horizontal !== (style.flexDirection === "row")) {
+      return; // across a single column, or along a single row, the keys keep their usual job
+    }
+    var next = siblings[i + step];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    if (next.scrollIntoView) next.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
   // ------------------------------------------------------ keyboard keys
   // As in RetroManager: / to search, Esc to close the chosen game
   document.addEventListener("keydown", function (e) {

@@ -7,7 +7,7 @@
   <p class="page-intro">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Keys, IDs and addresses are entered here and only ever shown as set, missing or rejected, never their values.</p>
   <div class="settings{% if picked %} picked{% endif %}">
     <nav aria-label="Settings sections" class="settings-nav">
-      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Colour theme</span></a>
+      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Colour theme, TV size</span></a>
       <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
       <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
@@ -28,6 +28,9 @@
         <p class="muted small">The same colour themes as RetroManager. Your choice is remembered in this browser, so a TV and a phone can each have their own.</p>
         <div class="rm-set-themes" role="radiogroup" aria-label="Colour theme" data-theme-picker></div>
         <noscript><p class="small muted">Choosing a theme needs JavaScript.</p></noscript>
+        <h3 id="screen-h">Screen size</h3>
+        <p class="muted small">TV draws everything larger, with more room around it, for reading from the sofa. Automatic turns it on in a TV's own browser. Also remembered in this browser only.</p>
+        <div class="rm-set-themes rm-set-screens" role="radiogroup" aria-labelledby="screen-h" data-screen-picker></div>
       </section>
       {% elif section == 'general' %}
       <form class="panel detailcard" method="post" action="/settings/general">

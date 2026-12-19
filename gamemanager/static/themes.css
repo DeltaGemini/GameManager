@@ -28,6 +28,9 @@
     --card-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
     --active-tint: rgba(255, 107, 157, 0.14);
     --active-ring: rgba(255, 107, 157, 0.35);
+    /* Lettering on an accent-filled active control (chips, the view switch), and the keyboard focus ring */
+    --on-accent: #1b0a14;
+    --focus-ring: var(--accent-pink);
     --ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
 }
 
@@ -52,11 +55,13 @@
     --card-text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
     --active-tint: rgba(214, 51, 108, 0.1);
     --active-ring: rgba(214, 51, 108, 0.35);
+    --on-accent: #ffffff;
 }
 
 /* Extra colour themes. Each sits on the dark or light colours and replaces
    them; "html:root" outranks the :root blocks above. */
 html:root[data-palette="black"] {
+    --on-accent: #000000;
     --bg-primary: #000000; --bg-secondary: #0c0c0f; --bg-tertiary: #17171c; --bg-hover: #22222a; --bg-modal: #111115;
     --text-primary: #e6e6e6; --text-secondary: #9a9aa3;
     --accent-pink: #ff6b9d; --accent-orange: #ff9d3d; --accent-blue: #7c6cf0; --border-color: #2a2a33; --success: #6bd09a;
@@ -64,6 +69,7 @@ html:root[data-palette="black"] {
     --card-scrim-active: linear-gradient(90deg, rgba(64, 24, 42, 0.93) 0%, rgba(64, 24, 42, 0.8) 55%, rgba(64, 24, 42, 0.6) 100%);
 }
 html:root[data-palette="slate"] {
+    --on-accent: #0b1a22;
     --bg-primary: #1b1f27; --bg-secondary: #232832; --bg-tertiary: #2c323e; --bg-hover: #363d4b; --bg-modal: #262b36;
     --text-primary: #e3e6ec; --text-secondary: #9aa3b2;
     --accent-pink: #4fb3d9; --accent-orange: #f0a04b; --accent-blue: #7d8cf5; --border-color: #3a4150; --success: #6bd09a;
@@ -72,6 +78,7 @@ html:root[data-palette="slate"] {
     --active-tint: rgba(79, 179, 217, 0.14); --active-ring: rgba(79, 179, 217, 0.4);
 }
 html:root[data-palette="terminal"] {
+    --on-accent: #021a07;
     --bg-primary: #050a05; --bg-secondary: #0a140a; --bg-tertiary: #0f1f0f; --bg-hover: #163016; --bg-modal: #0c180c;
     --text-primary: #b6f5b6; --text-secondary: #5fa35f;
     --accent-pink: #39ff6a; --accent-orange: #d9ff4f; --accent-blue: #2fbf8f; --border-color: #1d3a1d; --success: #39ff6a;
@@ -80,6 +87,7 @@ html:root[data-palette="terminal"] {
     --active-tint: rgba(57, 255, 106, 0.1); --active-ring: rgba(57, 255, 106, 0.4);
 }
 html:root[data-palette="sepia"] {
+    --on-accent: #ffffff;
     --bg-primary: #f3ead8; --bg-secondary: #fbf5e6; --bg-tertiary: #ebdfc6; --bg-hover: #e0d2b4; --bg-modal: #fbf5e6;
     --text-primary: #3b2f20; --text-secondary: #7a6a52;
     --accent-pink: #a8452c; --accent-orange: #9a5b12; --accent-blue: #5b5fa8; --border-color: #d8c9a8; --success: #4b7a2c;
@@ -100,6 +108,7 @@ html:root[data-palette="sepia"] {
     font-display: swap;
 }
 html:root[data-palette="switch"] {
+    --on-accent: #1a0a03;
     --bg-primary: #2d2d2d; --bg-secondary: rgba(24, 24, 28, 0.58); --bg-tertiary: rgba(255, 255, 255, 0.08);
     --bg-hover: rgba(255, 255, 255, 0.15); --bg-modal: #2d2d2d;
     --text-primary: #fefefe; --text-secondary: #b8b8c2;
@@ -109,6 +118,7 @@ html:root[data-palette="switch"] {
     --switch-rule: rgba(254, 254, 254, 0.55);
 }
 html:root[data-palette="switch-light"] {
+    --on-accent: #ffffff;
     --bg-primary: #d9d9d9; --bg-secondary: #e9e9e9; --bg-tertiary: #dedede; --bg-hover: #cfcfcf; --bg-modal: #efefef;
     --text-primary: #222222; --text-secondary: #5c5c5c;
     --accent-pink: #334ff0; --accent-orange: #3aa5ab; --accent-blue: #334ff0; --border-color: #bcbcbc; --success: #1e8a55;
@@ -180,6 +190,7 @@ html:root[data-palette="panels-blue"] {
     --active-tint: #0d1830;
 }
 html:root:is([data-palette="panels"], [data-palette="panels-blue"]) {
+    --on-accent: #000000; --focus-ring: #ffffff;
     --bg-primary: #000; --bg-secondary: #000; --bg-tertiary: #0f0f12; --bg-hover: #1c1c22; --bg-modal: #050506;
     --border-color: #2a2a33;
     --card-scrim: linear-gradient(90deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.78) 55%, rgba(0, 0, 0, 0.55) 100%);
@@ -198,7 +209,13 @@ html:root[data-palette^="panels"] .rm-header {
 html:root[data-palette^="panels"] .rm-brand { color: var(--lc-a); flex-shrink: 1; min-width: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.03em; line-height: 1; }
 html:root[data-palette^="panels"] .rm-brand svg { display: none; }
 html:root[data-palette^="panels"] .rm-brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html:root[data-palette^="panels"] .rm-nav { align-self: center; gap: 4px; }
+html:root[data-palette^="panels"] .rm-nav { align-self: center; gap: 4px; padding: 5px 4px; }
+/* The focus ring goes round the pill, on the black, where it can't vanish into the pill's own colour */
+html:root[data-palette^="panels"] .rm-nav a:focus-visible { outline-offset: 2px; }
+@media (pointer: coarse) {
+    html:root[data-palette^="panels"] .rm-nav { padding: 2px 4px; }
+    html:root[data-palette^="panels"] .rm-nav a { min-height: 44px; }
+}
 html:root[data-palette^="panels"] .rm-nav a { color: #000; background: var(--lc-c); border: none; border-radius: 999px; padding: 6px 12px; margin: 0; font-weight: 700; }
 @media (max-width: 700px) {
     html:root[data-palette^="panels"] .rm-nav { gap: 3px; }
@@ -241,6 +258,7 @@ html:root[data-palette^="panels"] .cover-tile .cov { border-radius: 22px 6px 22p
 
 /* Starship Bridge (1960s) */
 html:root[data-palette="bridge-1960s"] {
+    --on-accent: #ffffff; --focus-ring: var(--br-gold);
     --br-red: #d6372a; --br-gold: #f0b323; --br-blue: #2f6fdc; --br-green: #2fa35a;
     --bg-primary: #07070a; --bg-secondary: #0e0e12; --bg-tertiary: #18181e; --bg-hover: #24242c; --bg-modal: #111116;
     --text-primary: #f2e8cc; --text-secondary: #a59f8e;

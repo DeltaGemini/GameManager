@@ -12,10 +12,14 @@ to each store page and to the matching RetroManager entry, and answers
 
 - **Library**: laid out like RetroManager's. Sources down the left (each
   with its counts), the games in the middle as a list or a cover grid, and the
-  chosen game on the right. Filters for owned or wishlist, PC stores, consoles
-  or retro, and individual sources. Press `/` to search and `Esc` to close
-  the chosen game. On a phone it shows one column at a time; on a TV
-  everything is drawn larger.
+  chosen game on the right (until a game is chosen, the games use that room).
+  Filters for owned or wishlist, PC stores, consoles or retro, and individual
+  sources. Press `/` to search, `Esc` to close the chosen game, and the arrow
+  keys to move between games or sources. On a phone it shows one column at a
+  time. **TV mode** (Settings > Appearance > Screen size, and on by itself in
+  a smart TV's or streaming stick's own browser) draws everything about 1.7
+  times larger with more room around it, for reading from the sofa with a
+  remote.
 - **A game** (`/game/<id>`, or chosen in the Library): store links out,
   release year, developer, description, DLC and expansions (owned or not),
   and which store entries were merged into it.

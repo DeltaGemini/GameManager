@@ -422,10 +422,27 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
   looked up by title in Nintendo's European store search: box art, a wide
   banner, a description, genres and the release year. Unofficial; no key. A
   title match must have the same numbers, so a sequel is never taken.
-- **RetroManager.** Retro games use the box art (`box2d`), fan art, wheel and
-  screenshots RetroManager already has, read through its `/api/media/` with
-  the address and profile under Settings → RetroManager. These are the only
-  pictures fetched from the home network, and only from that address.
+- **RetroManager.** Retro games use the pictures RetroManager already has,
+  read through its `/api/media/` with the address and profile under
+  Settings → RetroManager. These are the only pictures fetched from the home
+  network, and only from that address. **No media folder needs mounting into
+  GameManager**: RetroManager finds each game's files in its own media folder
+  (matching ROM names, and its short system folder names such as `snes` to
+  `Super Nintendo`) and hands GameManager the paths, so GameManager shows the
+  same pictures RetroManager does, even when RetroManager is on another
+  machine. Which picture goes where:
+
+  | GameManager | RetroManager media, first one the game has |
+  |---|---|
+  | Cover | `box2d`, `box3d`, `posters`, then the gamelist image (usually the Mix) |
+  | Banner behind the details | `fanart`, else `screenshot`, as RetroManager's game panel shows it |
+  | Logo | `wheel`, `marquee` |
+  | List picture (landscape) | `mix`, `images` |
+  | Screenshots | `screenshot`, `screenshottitle` |
+
+  A picture re-scraped or removed in RetroManager is picked up on the next
+  full sync (**Sync all**, or the schedule). A game with no pictures in
+  RetroManager falls through to IGDB and SteamGridDB, then to its title tile.
 - **SteamGridDB (optional).** Off until you paste a free API key (steamgriddb.com,
   Preferences › API) into Settings → Art and details and press **Save and
   test**. It is asked only about games still missing a cover, banner or logo,

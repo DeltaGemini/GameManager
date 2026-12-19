@@ -45,7 +45,7 @@ from . import sources
 from .fetch import FetchError, Resolver, download, system_resolver
 from .retro import RetroMedia
 from .steamgriddb import SteamGridDB, SteamGridDBError
-from .store import MAX_SCREENSHOTS, ArtError, ArtStore
+from .store import MAX_SCREENSHOTS, ArtError, ArtStore, Picture
 
 log = logging.getLogger("gamemanager.art")
 
@@ -68,6 +68,7 @@ SINGLE_KINDS = ("cover", "hero", "logo", "header")
 PICK_KINDS = (*SINGLE_KINDS, "screenshot")
 SGDB_KINDS = ("cover", "hero", "logo")  # what SteamGridDB offers
 NO_PICTURE = "none"  # a choice of "no picture of this kind"
+RETRO_GONE = "gone"  # RetroManager no longer has a picture of that kind
 SGDB_KEY = "sgdb"  # its row in integration_state (set, rejected...)
 BATCH = 300  # games per run; the rest wait for the next run
 STEAM_PAUSE = 1.6  # Steam's store allows about 200 requests in 5 minutes
@@ -338,8 +339,27 @@ class ArtService:
         def fill(kinds, offers) -> None:
             nonlocal saved
             for kind in kinds:
-                if (kind, 0) in have or chosen.get(kind) == NO_PICTURE:
+                if chosen.get(kind) == NO_PICTURE:
                     continue
+                if (kind, 0) in have:
+                    moved = self._retro_moved(game_id, kind, have[(kind, 0)], offers, chosen)
+                    if moved is None:
+                        continue
+                    if moved == RETRO_GONE:
+                        # RetroManager no longer has it: let the next source fill it.
+                        self.store.remove(game_id, kind)
+                        del have[(kind, 0)]
+                    else:
+                        # RetroManager has another picture for it now (re-scraped,
+                        # or a better folder): fetch that. Only from RetroManager,
+                        # so the one kept stays if RetroManager can't be reached.
+                        if "retro" not in limited:
+                            result = self._fetch(client, game_id, kind, 0, "retro", moved)
+                            if result == "limited":
+                                limited.add("retro")
+                            elif result == "ok":
+                                saved += 1
+                        continue
                 for source, images in self._chosen_first(offers, chosen.get(kind)):
                     if source in limited or kind not in images:
                         continue
@@ -469,6 +489,21 @@ class ArtService:
                 raise FetchError("not a picture this source may offer", missing=True)
             return self._retro_media().get(url)
         return download(client, url, resolver=self.resolver)
+
+    def _retro_moved(self, game_id: int, kind: str, pic: Any, offers, chosen: dict[str, str]) -> str | None:
+        """For a kept picture that came from RetroManager: the ``rm:`` path to fetch
+        instead when RetroManager now offers a different one, RETRO_GONE when it
+        offers none of that kind any more, or None to keep it. Pictures picked by
+        hand from another source, and RetroManager switched off, are left alone."""
+        if not isinstance(pic, Picture) or pic.source != "retro" or chosen.get(kind) not in (None, "retro"):
+            return None
+        retro = next((images for source, images in offers if source == "retro"), None)
+        if retro is None:
+            return None
+        offered = retro.get(kind)
+        if not offered:
+            return RETRO_GONE
+        return offered if offered != self.store.source_url(game_id, kind) else None
 
     def _fetch(self, client: httpx.Client, game_id: int, kind: str, n: int, source: str, url: str) -> str:
         try:

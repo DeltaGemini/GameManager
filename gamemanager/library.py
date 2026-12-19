@@ -15,6 +15,9 @@ from .importers.base import ImportedItem
 from .matching import duplicate_reason, levenshtein, loose_key, matches_query, strict_key
 
 MANUAL_PREFIX = "manual:"
+# Sources whose import lists every picture an entry has (RetroManager reads its
+# media folders each sync), so a picture missing from an import has been removed.
+WHOLE_IMAGE_SOURCES = frozenset({"retro"})
 
 
 @dataclass
@@ -360,7 +363,13 @@ class Library:
                         "last_seen_at = datetime('now') WHERE id = ?",
                         (item.title, item.status, item.store_url, item.platform, existing["id"]),
                     )
-                    self._offer_images(c, existing["id"], existing["game_id"], item.images)
+                    self._offer_images(
+                        c,
+                        existing["id"],
+                        existing["game_id"],
+                        item.images,
+                        replace=source in WHOLE_IMAGE_SOURCES,
+                    )
                     ext_to_game[item.external_id] = existing["game_id"]
                     res.updated += 1
                 else:
@@ -440,9 +449,13 @@ class Library:
         return game_id
 
     @staticmethod
-    def _offer_images(c: sqlite3.Connection, entry_id: int, game_id: int, images: dict[str, str]) -> None:
+    def _offer_images(
+        c: sqlite3.Connection, entry_id: int, game_id: int, images: dict[str, str], *, replace: bool = False
+    ) -> None:
         """Keep the pictures an import offers for an entry, keeping extras found later
-        (screenshots from a store page), and look again when they change."""
+        (screenshots from a store page), and look again when they change. With
+        ``replace`` the import lists every picture the source has, so one it no
+        longer lists is forgotten."""
         if not images:
             return
         row = c.execute("SELECT images FROM entries WHERE id = ?", (entry_id,)).fetchone()
@@ -450,7 +463,7 @@ class Library:
             current = json.loads(row["images"]) if row and row["images"] else {}
         except ValueError:
             current = {}
-        merged = {**current, **images}
+        merged = dict(images) if replace else {**current, **images}
         if merged != current:
             c.execute(
                 "UPDATE entries SET images = ? WHERE id = ?", (json.dumps(merged, sort_keys=True), entry_id)

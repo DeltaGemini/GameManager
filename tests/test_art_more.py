@@ -54,6 +54,100 @@ def test_retro_games_use_retromanagers_own_pictures(client, service):
     assert client.get(comet.cover_src).status_code == 200
 
 
+def test_retro_kinds_follow_retromanagers_own_choices():
+    """Box art for the cover (never the title screen), the screenshot behind the
+    details when there's no fan art, as RetroManager's game panel shows it, and
+    the Mix, RetroManager's default picture, as the landscape picture."""
+    images = sources.retro_images(
+        {
+            "box3d": "snes/box3d/A.png",
+            "thumbnail": "snes/screenshottitle/A.png",
+            "screenshot": "snes/screenshot/A.png",
+            "screenshottitle": "snes/screenshottitle/A.png",
+            "mix": "snes/mix/A.png",
+            "marquee": "snes/marquee/A.png",
+        }
+    )
+    assert images == {
+        "cover": "rm:snes/box3d/A.png",
+        "hero": "rm:snes/screenshot/A.png",
+        "logo": "rm:snes/marquee/A.png",
+        "header": "rm:snes/mix/A.png",
+        "screenshot_1": "rm:snes/screenshot/A.png",
+        "screenshot_2": "rm:snes/screenshottitle/A.png",
+    }
+    # Only a Mix and a title screen: the Mix is the cover, as RetroManager's panel shows it.
+    only = sources.retro_images({"thumbnail": "snes/screenshottitle/A.png", "image": "snes/mix/A.png"})
+    assert only["cover"] == "rm:snes/mix/A.png"
+
+
+def _retro_games(monkeypatch, change):
+    real = conftest.load_fixture
+
+    def load(name):
+        data = real(name)
+        if name == "retromanager_games.json":
+            change(data["snes"]["games"][0])
+        return data
+
+    monkeypatch.setattr(conftest, "load_fixture", load)
+
+
+def _cover_url(service, g):
+    return service.db.one("SELECT source_url FROM art WHERE game_id = ? AND kind = 'cover'", (g.id,))[0]
+
+
+def test_new_box_art_in_retromanager_replaces_the_kept_one(client, service, monkeypatch):
+    sync_retro(client)
+    service.fetch_art()
+    comet = game(service, "Paper Comet")
+    assert _cover_url(service, comet) == "rm:snes/box2d/Paper Comet (USA).png"
+    # Re-scraped in RetroManager: the box is now a JPEG.
+    _retro_games(monkeypatch, lambda g: g.update(box2d="snes/box2d/Paper Comet (USA).jpg"))
+    sync_retro(client)
+    service.fetch_art()
+    assert _cover_url(service, comet) == "rm:snes/box2d/Paper Comet (USA).jpg"
+    assert game(service, "Paper Comet").picture("cover").source == "retro"
+
+
+def test_kept_retro_picture_stays_while_retromanager_is_unreachable(client, service, monkeypatch):
+    sync_retro(client)
+    service.fetch_art()
+    comet = game(service, "Paper Comet")
+    _retro_games(monkeypatch, lambda g: g.update(box2d="snes/box2d/Paper Comet (USA).jpg"))
+    sync_retro(client)
+    service.config.save_values({"RETROMANAGER_PROFILE": "nobody"})  # sign-in now fails
+    service.fetch_art()
+    assert _cover_url(service, comet) == "rm:snes/box2d/Paper Comet (USA).png"
+    assert game(service, "Paper Comet").picture("cover").source == "retro"
+
+
+def test_retro_picture_removed_in_retromanager_is_dropped(client, service, monkeypatch):
+    sync_retro(client)
+    service.fetch_art()
+    assert game(service, "Paper Comet").picture("logo").source == "retro"
+
+    def no_logo(g):
+        g.pop("wheel")
+
+    _retro_games(monkeypatch, no_logo)
+    sync_retro(client)
+    service.fetch_art()
+    logo = game(service, "Paper Comet").picture("logo")
+    assert logo is None or logo.source != "retro"
+
+
+def test_hand_picked_none_is_kept_when_retromanager_changes(client, service, monkeypatch):
+    sync_retro(client)
+    service.fetch_art()
+    comet = game(service, "Paper Comet")
+    service.art.pick(comet.id, "cover", NO_PICTURE)
+    _retro_games(monkeypatch, lambda g: g.update(box2d="snes/box2d/Paper Comet (USA).jpg"))
+    sync_retro(client)
+    service.fetch_art()
+    assert game(service, "Paper Comet").picture("cover") is None
+
+
 def test_retromanager_on_the_home_network_is_allowed(client, service):
     """RetroManager is on the LAN, which the internet guard refuses for every other source."""
     service.config.save_values({"RETROMANAGER_URL": "http://retromanager.lan:5000"})

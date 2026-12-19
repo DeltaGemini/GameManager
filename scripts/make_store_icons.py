@@ -40,6 +40,7 @@ ICONS = {
     "art": "bootstrap-icons/image.svg",
     "prices": "bootstrap-icons/tag.svg",
     "meta": "bootstrap-icons/info-circle.svg",
+    "backup": "bootstrap-icons/archive.svg",
     # RetroManager's own cartridge, drawn in one colour (MIT, DeltaGemini)
     "retro": "gamemanager/retromanager.svg",
 }

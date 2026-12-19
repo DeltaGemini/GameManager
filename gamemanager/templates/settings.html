@@ -11,6 +11,7 @@
       <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
       <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
+      <a class="system-item{% if section == 'backup' %} active{% endif %}" href="/settings?i=backup"{% if section == 'backup' %} aria-current="page"{% endif %}>{{ icon('backup', 'sq-accent') }}<span class="system-name">Backup</span><span class="tiny muted">Save or restore everything</span></a>
       {% for label, items in groups %}
       <div class="rowlabel">{{ label }}</div>
       {% for it in items %}
@@ -156,6 +157,42 @@
           <form method="post" action="/prices/wishlist"><input type="hidden" name="back" value="/settings?i=prices"><button class="btn btn-secondary" type="submit"{% if price.running %} disabled{% endif %}>Check all wishlist prices</button></form>
           <form method="post" action="/settings/prices/clear"><button class="btn btn-secondary" type="submit">Forget kept prices</button></form>
         </div>
+      </section>
+      {% elif section == 'backup' %}
+      <section class="panel detailcard" aria-labelledby="backup-h">
+        <h2 class="panel-title" id="backup-h">Backup and restore</h2>
+        <p class="muted small">Save everything GameManager knows to one file you keep somewhere safe, and put it back on this or another server.</p>
+        {% if test_result == 'ok' %}<p class="small txt-ok" role="status">Done.</p>{% elif test_result == 'err' %}<p class="small txt-err" role="status">Not done; see the message above.</p>{% endif %}
+        <h3>What a backup holds</h3>
+        <div class="genrow"><span class="strong">Always</span><span class="muted small">The library ({{ backup.games }} games, with store entries, wishlists, DLC, games added by hand and duplicate decisions), pictures picked by hand, kept prices, sync status and every setting on these pages{% if backup.lists %}, plus {{ backup.lists }} uploaded game list{{ 's' if backup.lists != 1 }}{% endif %}.</span></div>
+        <div class="genrow"><span class="strong">Keys and logins</span><span class="muted small">Only with a passphrase. Then the {{ backup.saved_values }} value{{ 's' if backup.saved_values != 1 }} saved in Settings and {{ backup.logins }} store login{{ 's' if backup.logins != 1 }} go in encrypted (AES-256, key made from the passphrase). Without one, nothing secret is in the file.</span></div>
+        <div class="genrow"><span class="strong">Pictures</span><span class="muted small">Only if you tick it ({{ backup.pictures }} pictures, {{ backup.pictures_mb }} MB). Left out, they are fetched again by themselves after a restore.</span></div>
+        <div class="genrow"><span class="strong">Never</span><span class="muted small">Values in the server's env file (or the openmediavault Environment box). Keep that file yourself.</span></div>
+        <form method="post" action="/settings/backup/create" class="form" autocomplete="off">
+          <h3>Make a backup</h3>
+          <label class="field"><span class="strong small">Passphrase (optional)</span>
+            <input name="passphrase" type="password" autocomplete="new-password" maxlength="1024" minlength="{{ min_passphrase }}" spellcheck="false" autocapitalize="off" placeholder="Blank: keys and logins are left out">
+          </label>
+          <label class="field"><span class="strong small">Passphrase again</span>
+            <input name="passphrase2" type="password" autocomplete="new-password" maxlength="1024" spellcheck="false" autocapitalize="off">
+          </label>
+          <p class="tiny muted">At least {{ min_passphrase }} characters. GameManager doesn't keep it, so a lost passphrase means the keys and logins have to be entered again; the rest of the backup still restores.</p>
+          {{ toggle('pictures', False, 'Include pictures', 'Makes the file much bigger.') }}
+          <div class="actions"><button class="btn btn-primary" type="submit">Download backup</button></div>
+        </form>
+        <form method="post" action="/settings/backup/restore" class="form" enctype="multipart/form-data" autocomplete="off">
+          <h3>Restore a backup</h3>
+          <p class="small muted">Replaces this server's library and settings with the backup's. Everything is checked first, and if anything is wrong nothing changes. A copy of the library as it is now is kept in the data volume (<span class="mono">backups/</span>, the newest {{ 3 }}).</p>
+          <label class="field"><span class="strong small">Backup file</span>
+            <input name="file" type="file" accept=".zip,application/zip" required>
+          </label>
+          <label class="field"><span class="strong small">Passphrase</span>
+            <input name="passphrase" type="password" autocomplete="off" maxlength="1024" spellcheck="false" autocapitalize="off" placeholder="Only for a backup made with one">
+          </label>
+          <label class="check-row small"><input type="checkbox" name="confirm" value="1" required> Replace this server's library with the backup</label>
+          <div class="actions"><button class="btn btn-secondary" type="submit">Restore</button></div>
+        </form>
+        {% if backup.safety_copies %}<div class="genrow"><span class="strong">Copies kept from restores</span><span class="muted small mono">{{ backup.safety_copies | join(', ') }}</span></div>{% endif %}
       </section>
       {% else %}
       <div class="panel detailcard">

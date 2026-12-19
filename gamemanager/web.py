@@ -13,12 +13,15 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from . import __version__
 from .art.service import NO_PICTURE, PICK_KINDS, SGDB_KEY, SOURCE_LABELS, offer_for
 from .art.steamgriddb import CREDENTIALS as SGDB_CREDENTIALS
 from .art.steamgriddb import SteamGridDBError
 from .art.store import KINDS as ART_KINDS
+from .backup import MIN_PASSPHRASE, BackupError, BackupService
 from .config import Config, load_config
 from .db import Database
 from .icons import shop_icon, store_icon
@@ -67,7 +70,7 @@ PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
 log = logging.getLogger("gamemanager.web")
 
-PAGE_SECTIONS = ("appearance", "general", "art", "prices")
+PAGE_SECTIONS = ("appearance", "general", "art", "prices", "backup")
 ITAD_CREDENTIAL = Credential(
     "API key",
     ITAD_KEY,
@@ -131,6 +134,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     FIELDS = connector_fields()
     INTEGRATION_KEYS = SOURCE_ORDER + [META_KEY]
     SETTINGS_KEYS = list(PAGE_SECTIONS) + INTEGRATION_KEYS
+    backups = BackupService(cfg, service.db, service.art_store)
+    backups.cleanup()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -907,6 +912,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             },
             art=art_view() if i == "art" else None,
             price=price_settings_view() if i == "prices" else None,
+            backup=backups.summary() if i == "backup" else None,
+            min_passphrase=MIN_PASSPHRASE,
             test_result=request.query_params.get("test", ""),
         )
 
@@ -1238,6 +1245,73 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             f"Forgot {n} kept price look-ups. Prices are looked up again when asked for.",
             i="prices",
         )
+
+    # ------------------------------------------------------------ backup
+    def busy_keys() -> list[str]:
+        return sorted(service._running)
+
+    @app.post("/settings/backup/create")
+    def backup_create(passphrase: str = Form(""), passphrase2: str = Form(""), pictures: str = Form("")):
+        if passphrase != passphrase2:
+            return redirect(
+                "/settings", "Not made: the two passphrases are different.", i="backup", test="err"
+            )
+        try:
+            path, name = backups.create(passphrase[:1024], pictures=bool(pictures))
+        except BackupError as exc:
+            return redirect("/settings", f"Not made: {exc}", i="backup", test="err")
+        return FileResponse(
+            path,
+            media_type="application/zip",
+            filename=name,
+            headers={"Cache-Control": "no-store"},
+            background=BackgroundTask(path.unlink, missing_ok=True),
+        )
+
+    @app.post("/settings/backup/restore")
+    async def backup_restore(
+        file: UploadFile = File(...), passphrase: str = Form(""), confirm: str = Form("")
+    ):
+        if not confirm:
+            return redirect(
+                "/settings",
+                "Nothing was changed. Tick the box to say this server's library may be replaced.",
+                i="backup",
+                test="err",
+            )
+        if busy_keys():
+            return redirect(
+                "/settings",
+                "Nothing was changed: a sync or picture run is going on. Try again when it has finished.",
+                i="backup",
+                test="err",
+            )
+        if not cfg.can_store:
+            return redirect(
+                "/settings", "GameManager has no data folder to restore into.", i="backup", test="err"
+            )
+        tmp = backups.upload_target()
+        try:
+            with open(tmp, "wb") as out:
+                while chunk := await file.read(1024 * 1024):
+                    out.write(chunk)
+            contents = await run_in_threadpool(backups.restore, tmp, passphrase[:1024])
+        except BackupError as exc:
+            return redirect("/settings", str(exc), i="backup", test="err")
+        finally:
+            tmp.unlink(missing_ok=True)
+        lib.forget_caches()
+        msg = f"Restored the backup from {contents.created or 'an unknown date'}: {contents.games} games"
+        if contents.lists:
+            msg += f", {contents.lists} uploaded lists"
+        if contents.secrets:
+            msg += ", keys and logins"
+        msg += (
+            f" and {contents.pictures} pictures. A copy of the library as it was is kept in the data volume."
+        )
+        if contents.notes:
+            msg += " " + " ".join(contents.notes)
+        return redirect("/settings", msg, i="backup", test="ok")
 
     @app.post("/settings/general")
     def save_general(

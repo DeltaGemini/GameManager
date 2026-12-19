@@ -18,6 +18,7 @@ from .importers import IMPORTERS, extra_defaults
 from .importers.base import Importer, ImporterError, ImportOptions
 from .library import Library
 from .metadata.igdb import IGDBClient
+from .prices.service import PRICES_KEY, PriceService
 from .settings_store import Settings
 
 log = logging.getLogger("gamemanager.sync")
@@ -52,6 +53,8 @@ class SyncService:
         self.art.should_stop = self._stop.is_set
         self._art_idle = threading.Event()
         self._art_idle.set()
+        self.prices = PriceService(db, self.settings, config, self._client_factory)
+        self.prices.should_stop = self._stop.is_set
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
@@ -277,6 +280,25 @@ class SyncService:
             except Exception:
                 log.exception("Scheduled sync failed")
             self._stop.wait(60)
+
+    def refresh_wishlist_prices(self, force: bool = False) -> None:
+        """Look up prices for every wishlist game (only those out of date, unless forced)."""
+        with self._lock:
+            if PRICES_KEY in self._running:
+                return
+            self._running.add(PRICES_KEY)
+        try:
+            games = [g for g in self.library.all_games() if g.wishlist_only]
+            self.mark(PRICES_KEY, "running", f"Checking {len(games)} wishlist games.")
+            asked = self.prices.refresh_wishlist(games, force=force)
+            self._record(
+                PRICES_KEY, "ok", f"Checked {asked} of {len(games)} wishlist games.", count=asked, synced=True
+            )
+        except Exception as exc:
+            log.exception("Wishlist price check failed")
+            self._record(PRICES_KEY, "error", f"Stopped: {type(exc).__name__}.")
+        finally:
+            self._running.discard(PRICES_KEY)
 
     def run_in_background(self, fn: Callable[[], object]) -> None:
         threading.Thread(target=fn, name="gm-sync-now", daemon=True).start()

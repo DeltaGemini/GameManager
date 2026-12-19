@@ -10,6 +10,7 @@
       <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Appearance</span><span class="tiny muted">Colour theme</span><span aria-hidden="true">🎨</span></a>
       <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span><span aria-hidden="true">🔧</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span><span aria-hidden="true">🖼️</span></a>
+      <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span><span aria-hidden="true">🏷️</span></a>
       {% for label, items in groups %}
       <div class="rowlabel">{{ label }}</div>
       {% for it in items %}
@@ -92,6 +93,61 @@
           <form method="post" action="/settings/art/run"><button class="btn btn-secondary" type="submit">Fetch now</button></form>
           <form method="post" action="/settings/art/refresh"><button class="btn btn-secondary" type="submit">Look at every game again</button></form>
           <form method="post" action="/settings/art/clear"><button class="btn btn-secondary" type="submit">Remove all pictures</button></form>
+        </div>
+      </section>
+      {% elif section == 'prices' %}
+      <section class="panel detailcard" aria-labelledby="prices-h">
+        <h2 class="panel-title" id="prices-h">Prices</h2>
+        <p class="muted small">“Do I own it?” and wishlist games can show what a game costs in the stores, with links to each store page. Prices are only looked up when you ask (or when “Do I own it?” finds nothing in your library), never while a page loads, and each look-up is kept on the server for a while so asking again is instant.</p>
+        <form method="post" action="/settings/prices">
+          <label class="genrow"><span class="stack"><span class="strong">Country</span><span class="small muted">Prices and currency of this country's stores.</span></span>
+            <select name="region">
+              {% for code, label in price.regions %}<option value="{{ code }}"{% if code == price.region %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="genrow"><span class="stack"><span class="strong">Keep prices for</span><span class="small muted">After this, “Check again” or the next look-up asks the stores afresh.</span></span>
+            <select name="hours">
+              {% for h in price.hours %}<option value="{{ h }}"{% if h == price.hours_sel %} selected{% endif %}>{% if h < 24 %}{{ h }} hours{% elif h == 24 %}1 day{% else %}{{ h // 24 }} days{% endif %}</option>{% endfor %}
+            </select>
+          </label>
+          {% for key, label, hint, on in price.stores %}
+          {{ toggle('store_' ~ key, on, label, hint) }}
+          {% endfor %}
+          <p class="small muted">Switch off any store you don't want asked. CheapShark and IsThereAnyDeal are comparison sites: each brings in many shops at once.</p>
+          <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
+        </form>
+        <div>
+          <h3>IsThereAnyDeal key (optional)</h3>
+          <form method="post" action="/settings/prices/key" class="form connector-form" autocomplete="off">
+            <div class="credtable">
+              <div class="credrow credrow-edit">
+                <div class="credrow-top">
+                  <span class="stack"><span class="strong small">{{ price.itad_key.label }}</span><span class="mono tiny muted">{{ price.itad_key.env }}</span></span>
+                  <span class="tiny strong st-text-{{ price.itad_key.cls }}">{{ price.itad_key.state }}{% if price.itad_key.source == 'settings' %} · SAVED HERE{% elif price.itad_key.source == 'env' %} · FROM ENV FILE{% endif %}</span>
+                </div>
+                {% if price.can_save_keys %}
+                <label class="field"><span class="sr-only">New {{ price.itad_key.label }}</span>
+                  <input name="{{ price.itad_key.env }}" type="password" autocomplete="new-password" maxlength="2048" spellcheck="false" autocapitalize="off" placeholder="{% if price.itad_key.source %}Blank keeps the current key{% else %}Not set: CheapShark is used instead{% endif %}">
+                </label>
+                <span class="tiny muted">{{ price.itad_key.hint }}</span>
+                {% if price.itad_key.message %}<span class="tiny txt-err">{{ price.itad_key.message }}</span>{% endif %}
+                {% if price.itad_key.source == 'settings' %}<label class="check-row small"><input type="checkbox" name="clear" value="1"> Clear the key saved here</label>{% endif %}
+                {% endif %}
+              </div>
+            </div>
+            {% if price.can_save_keys %}
+            <div class="actions">
+              <button class="btn btn-primary btn-small" type="submit" name="action" value="test">Save and test</button>
+              <button class="btn btn-secondary btn-small" type="submit" name="action" value="save">Save</button>
+            </div>
+            {% endif %}
+          </form>
+        </div>
+        <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ price.kept }} price look-ups</span></div>
+        <div class="genrow"><span class="strong">Wishlist prices</span><span class="muted small">{% if price.running %}Checking now. {{ price.state.message or '' }}{% elif price.state.last_sync_at %}Last checked {{ price.state.last_sync_at }} UTC. {{ price.state.message or '' }}{% else %}Not checked yet.{% endif %}</span></div>
+        <div class="actions">
+          <form method="post" action="/prices/wishlist"><input type="hidden" name="back" value="/settings?i=prices"><button class="btn btn-secondary" type="submit"{% if price.running %} disabled{% endif %}>Check all wishlist prices</button></form>
+          <form method="post" action="/settings/prices/clear"><button class="btn btn-secondary" type="submit">Forget kept prices</button></form>
         </div>
       </section>
       {% else %}

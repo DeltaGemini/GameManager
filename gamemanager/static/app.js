@@ -129,6 +129,26 @@
       }
     }
   }
+  // The "Prices in the stores" box under the results: a button for whatever
+  // is typed, pressed by itself when nothing in the library matches.
+  var pbox = document.getElementById("check-prices"), ptimer = null;
+  function updatePrices(data) {
+    if (!pbox) return;
+    var q = (data.query || "").trim();
+    pbox.hidden = q.length < 2;
+    clearTimeout(ptimer);
+    if (q.length < 2) return;
+    var enc = encodeURIComponent(q);
+    var a = el("a", "btn btn-secondary btn-small", "Check prices for “" + q + "”");
+    a.href = "/check?q=" + enc + "&prices=1";
+    a.dataset.pricesLoad = "/prices?q=" + enc;
+    pbox.querySelector("[data-prices-slot]").replaceChildren(a);
+    if (data.none && q.length >= 3 && window.GMPrices) {
+      ptimer = setTimeout(function () {
+        if (input.value.trim() === q) window.GMPrices.load(pbox, a.dataset.pricesLoad);
+      }, 700);
+    }
+  }
   var timer = null, seq = 0;
   input.addEventListener("input", function () {
     clearTimeout(timer);
@@ -139,6 +159,7 @@
         .then(function (data) {
           if (mine !== seq) return;
           render(data);
+          updatePrices(data);
           history.replaceState(null, "", "/check?q=" + encodeURIComponent(input.value));
         })
         .catch(function () {});
@@ -155,4 +176,42 @@
     a.classList.remove("active");
     a.removeAttribute("aria-current");
   });
+})();
+
+// Store prices: "Check prices" and "Check again" fetch just the prices and put
+// them in place. Without JavaScript the same links load the whole page.
+(function () {
+  function load(box, src) {
+    var slot = box.querySelector("[data-prices-slot]") || box;
+    var mine = (box._pricesSeq = (box._pricesSeq || 0) + 1);
+    var note = document.createElement("p");
+    note.className = "muted small";
+    note.textContent = "Asking the stores…";
+    slot.replaceChildren(note);
+    slot.setAttribute("aria-busy", "true");
+    fetch(src, { headers: { Accept: "text/html" } })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+      .then(function (html) {
+        if (mine !== box._pricesSeq) return;
+        // Drawn by GameManager's own template, with every value escaped.
+        slot.innerHTML = html;
+        slot.removeAttribute("aria-busy");
+      })
+      .catch(function () {
+        if (mine !== box._pricesSeq) return;
+        note.textContent = "Couldn't get prices just now. Try again in a moment.";
+        slot.removeAttribute("aria-busy");
+      });
+  }
+  window.GMPrices = { load: load };
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("[data-prices-load]");
+    var box = a && a.closest("[data-prices-box]");
+    if (!box) return;
+    e.preventDefault();
+    load(box, a.dataset.pricesLoad);
+  });
+  var auto = document.querySelector("[data-prices-box][data-auto]");
+  var first = auto && auto.querySelector("[data-prices-load]");
+  if (first) load(auto, first.dataset.pricesLoad);
 })();

@@ -508,3 +508,23 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 .art-search .field { flex: 1 1 220px; }
 .art-search input { width: 100%; }
 .art-picker > .panel + .panel { margin-top: 12px; }
+
+/* Store prices ("Do I own it?" and wishlist games) */
+.check-prices { margin-top: 22px; }
+.check-prices[hidden] { display: none; }
+.prices { display: flex; flex-direction: column; gap: 10px; }
+.price-game { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 4px; background: var(--bg-tertiary); border-left: 3px solid var(--border-color); }
+.price-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.price-name { font-size: 1.08rem; font-weight: 700; }
+.price-head a.status { text-decoration: none; }
+.price-best { margin: 0; }
+.price-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.price-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 4px; color: var(--text-primary); text-decoration: none; }
+.price-row:hover { background: var(--bg-hover); color: var(--text-primary); }
+.price-amt { white-space: nowrap; text-align: right; }
+.price-cut { color: var(--success); font-weight: 700; font-size: 0.86rem; }
+.price-sub { margin: 4px 0 0; }
+.price-links a { white-space: nowrap; }
+.badge.price { border-color: var(--success); color: var(--success); }
+.inline-form { display: inline-flex; margin: 0 8px; }
+.prices p { margin: 0; }

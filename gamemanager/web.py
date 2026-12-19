@@ -25,9 +25,15 @@ from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
 from .library import MANUAL_PREFIX, Game
+from .matching import loose_key, strict_key
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .metadata.igdb import to_metadata
 from .netguard import HomeNetworkMiddleware
+from .prices.regions import REGIONS
+from .prices.service import HOURS as PRICE_HOURS
+from .prices.service import PRICES_KEY
+from .prices.service import STORES as PRICE_STORES
+from .prices.sources import ITAD_KEY, SourceError
 from .sync import ART_KEY, META_KEY, SyncService
 
 HERE = Path(__file__).parent
@@ -57,7 +63,12 @@ GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "
 VIEWS = ("list", "covers")
 PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
-PAGE_SECTIONS = ("appearance", "general", "art")
+PAGE_SECTIONS = ("appearance", "general", "art", "prices")
+ITAD_CREDENTIAL = Credential(
+    "API key",
+    ITAD_KEY,
+    hint="Free: sign in at isthereanydeal.com, then Settings > API keys > register an app.",
+)
 MAX_VALUE = 2048
 
 
@@ -95,6 +106,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         service = SyncService(cfg, Database(cfg.db_path))
     lib = service.library
     settings = service.settings
+    prices = service.prices
     FIELDS = connector_fields()
     INTEGRATION_KEYS = SOURCE_ORDER + [META_KEY]
     SETTINGS_KEYS = list(PAGE_SECTIONS) + INTEGRATION_KEYS
@@ -169,13 +181,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     def redirect(path: str, msg: str = "", **params) -> RedirectResponse:
         if msg:
             params["msg"] = msg
-        qs = ("?" + urlencode(params)) if params else ""
+        qs = (("&" if "?" in path else "?") + urlencode(params)) if params else ""
         return RedirectResponse(path + qs, status_code=303)
 
     def kind_label(g: Game) -> str:
         return (g.system or ("PC" if "pc" in g.groups else "CONSOLE")).upper()
 
-    def tile(g: Game, dlc_counts: dict[int, int], show_dlc: bool, href: str) -> dict:
+    def tile(g: Game, dlc_counts: dict[int, int], show_dlc: bool, href: str, price: str = "") -> dict:
         where = g.system or ("PC" if "pc" in g.groups else "Console")
         return {
             "game": g,
@@ -185,9 +197,58 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "copies": len(g.owned_sources),
             "dlc": dlc_counts.get(g.id, 0) if show_dlc else 0,
             "href": href,
+            "price": price,
         }
 
-    def detail_context(g: Game, back: Callable[[int], str]) -> dict:
+    def price_view(pr: dict, mode: str, again: str, again_frag: str, mine: dict | None = None) -> dict:
+        return {
+            "pr": pr,
+            "mode": mode,
+            "mine": mine or {},
+            "again": again,
+            "again_frag": again_frag,
+            "region_label": prices.region.label,
+        }
+
+    def game_prices(g: Game, fetch: bool = False, force: bool = False) -> dict | None:
+        """A library game's prices: looked up when asked for, otherwise only what is kept."""
+        if fetch:
+            pr = prices.lookup_game(g, force=force)
+        else:
+            pr = prices.cached(f"g:{g.id}")
+            if pr is None or pr.get("query") != g.title:
+                return None
+        return price_view(pr, "game", f"/game/{g.id}?prices=1&refresh=1", f"/prices?game={g.id}&refresh=1")
+
+    def library_matches(pr: dict) -> dict:
+        """For each game a search found: is it in the library, owned or on a wishlist?"""
+        wanted = {x["key"] for x in pr.get("games", [])}
+        if not wanted:
+            return {}
+        out: dict[str, dict] = {}
+        for g in lib.all_games():
+            k = loose_key(g.title) or strict_key(g.title)
+            if k in wanted and (k not in out or (g.owned and not out[k]["owned"])):
+                where = ", ".join(source_info(s)["label"] for s in g.sources)
+                out[k] = {"id": g.id, "owned": g.owned, "where": where}
+        return out
+
+    def search_prices(q: str, fetch: bool = False, force: bool = False) -> dict | None:
+        q = " ".join(q.split())
+        if len(q) < 2:
+            return None
+        if fetch:
+            pr = prices.lookup(q, force=force)
+        else:
+            pr = prices.cached("q:" + (loose_key(q) or strict_key(q)))
+            if pr is None:
+                return None
+        enc = urlencode({"q": q})
+        return price_view(
+            pr, "search", f"/check?{enc}&prices=1&refresh=1", f"/prices?{enc}&refresh=1", library_matches(pr)
+        )
+
+    def detail_context(g: Game, back: Callable[[int], str], want_prices: str = "") -> dict:
         show_dlc = bool(settings.get("show_dlc"))
         links = []
         for e in g.entries:
@@ -221,6 +282,10 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "dlc": lib.dlc_for(g.id) if show_dlc else [],
             "merged": sorted(titles) if len({t for t, _ in titles}) > 1 else [],
             "kind_label": kind_label(g),
+            # Prices are for games not owned yet; only looked up when asked for.
+            "prices": game_prices(g, fetch=bool(want_prices), force=want_prices == "refresh")
+            if g.wishlist_only
+            else None,
         }
 
     # ------------------------------------------------------------ routes
@@ -431,7 +496,12 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                     "present": s in present,
                 }
             )
-        ctx = detail_context(selected, lambda pid: link(game=pid)) if selected else {"g": None}
+        want = ""
+        if request.query_params.get("prices"):
+            want = "refresh" if request.query_params.get("refresh") else "yes"
+        ctx = detail_context(selected, lambda pid: link(game=pid), want) if selected else {"g": None}
+        drawn = shown[:n]
+        price_text = prices.best_prices([g.id for g in drawn if g.wishlist_only])
         return render(
             request,
             "library.html",
@@ -442,7 +512,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             src_sel=src,
             sort=sort,
             view=view,
-            tiles=[tile(g, counts, show_dlc, link(game=g.id)) for g in shown[:n]],
+            tiles=[tile(g, counts, show_dlc, link(game=g.id), price_text.get(g.id, "")) for g in drawn],
+            prices_running=service.is_running(PRICES_KEY),
             more={
                 "next": min(PAGE, len(shown) - n),
                 "href": link(n=n + PAGE, game=selected.id if selected else None) + (f"#g-{shown[n].id}"),
@@ -537,8 +608,53 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         }
 
     @app.get("/check", response_class=HTMLResponse)
-    def check_page(request: Request, q: str = ""):
-        return render(request, "check.html", page="check", result=check_payload(q))
+    def check_page(request: Request, q: str = "", prices: str = "", refresh: str = ""):
+        result = check_payload(q)
+        try:
+            found = search_prices(q, fetch=bool(prices), force=bool(refresh))
+        except SourceError as exc:
+            found, result["price_error"] = None, str(exc)
+        return render(
+            request,
+            "check.html",
+            page="check",
+            result=result,
+            prices=found,
+            # Nothing in the library matches and nothing is kept: the page asks the stores by itself.
+            auto_prices=bool(result["none"] and found is None and len(q.strip()) >= 3),
+        )
+
+    @app.get("/prices", response_class=HTMLResponse)
+    def price_fragment(request: Request, q: str = "", game: int | None = None, refresh: str = ""):
+        """Just the prices, for the page to put in place without reloading."""
+        if game is not None:
+            g = game_or_404(game)
+            view = game_prices(g, fetch=True, force=bool(refresh))
+        else:
+            view = search_prices(q[:200], fetch=True, force=bool(refresh))
+            if view is None:
+                return HTMLResponse("")
+        return templates.TemplateResponse(request, "_prices.html", view)
+
+    @app.get("/api/prices")
+    def price_api(q: str = "", game: int | None = None, refresh: str = ""):
+        if game is not None:
+            pr = prices.lookup_game(game_or_404(game), force=bool(refresh))
+        elif len(q.strip()) >= 2:
+            pr = prices.lookup(q[:200], force=bool(refresh))
+        else:
+            raise HTTPException(400, "Give q (a title) or game (a library game's id).")
+        return JSONResponse(pr)
+
+    @app.post("/prices/wishlist")
+    def wishlist_prices(back: str = Form("/?own=wish"), force: str = Form("")):
+        if service.is_running(PRICES_KEY):
+            return redirect(_safe_back(back, "/?own=wish"), "Already checking wishlist prices.")
+        service.run_in_background(lambda: service.refresh_wishlist_prices(force=bool(force)))
+        return redirect(
+            _safe_back(back, "/?own=wish"),
+            "Checking wishlist prices in the background. Each game's cheapest price shows in the Library as it comes in.",
+        )
 
     @app.get("/api/check")
     def check_api(q: str = ""):
@@ -743,6 +859,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "metadata_enabled": bool(settings.get("metadata_enabled")),
             },
             art=art_view() if i == "art" else None,
+            price=price_settings_view() if i == "prices" else None,
             test_result=request.query_params.get("test", ""),
         )
 
@@ -978,6 +1095,95 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             return redirect("/settings", "Pictures removed. They are fetched again on the next run.", i="art")
         raise HTTPException(404)
 
+    def price_settings_view() -> dict:
+        where = cfg.source(ITAD_KEY)
+        st = service.state("itad")
+        if not where:
+            itad = ("off", "NOT SET")
+        elif st["status"] == "auth_error":
+            itad = ("err", "REJECTED")
+        elif st["status"] == "ok":
+            itad = ("ok", "SET · WORKS")
+        else:
+            itad = ("ok", "SET")
+        kept = service.db.one("SELECT COUNT(*) AS n FROM price_cache")
+        return {
+            "regions": [(r.code, r.label) for r in REGIONS.values()],
+            "region": prices.region.code,
+            "hours": PRICE_HOURS,
+            "hours_sel": int(prices.ttl // 3600),
+            "stores": [(k, label, hint, prices.stores()[k]) for k, label, hint in PRICE_STORES],
+            "itad_key": {
+                "label": ITAD_CREDENTIAL.label,
+                "env": ITAD_KEY,
+                "hint": ITAD_CREDENTIAL.hint,
+                "source": where,
+                "cls": itad[0],
+                "state": itad[1],
+                "message": st["message"] if st["status"] in ("auth_error", "error") else "",
+            },
+            "kept": kept["n"] if kept else 0,
+            "running": service.is_running(PRICES_KEY),
+            "state": service.state(PRICES_KEY),
+            "can_save_keys": cfg.can_store,
+        }
+
+    @app.post("/settings/prices")
+    async def save_prices(request: Request):
+        form = await request.form()
+        try:
+            hours = int(str(form.get("hours") or 0))
+        except ValueError:
+            hours = 0
+        prices.save_options(
+            str(form.get("region") or ""),
+            hours,
+            {k: bool(form.get(f"store_{k}")) for k, _, _ in PRICE_STORES},
+        )
+        return redirect("/settings", "Saved. New look-ups use these settings.", i="prices")
+
+    @app.post("/settings/prices/key")
+    async def save_itad_key(request: Request):
+        """The IsThereAnyDeal key: saved like the other keys, never shown again."""
+        if not cfg.can_store:
+            return redirect("/settings", "GameManager has no data folder to keep settings in.", i="prices")
+        form = await request.form()
+        raw = form.get(ITAD_KEY)
+        value = raw.strip() if isinstance(raw, str) else ""
+        if value:
+            problem = check_value(ITAD_CREDENTIAL, value)
+            if problem:
+                return redirect("/settings", f"Not saved: {problem}", i="prices")
+            cfg.save_values({ITAD_KEY: value})
+            service.mark("itad", "never", None)
+            msg = "Saved."
+        elif form.get("clear"):
+            cfg.save_values({ITAD_KEY: None})
+            service.mark("itad", "never", None)
+            msg = "Cleared." if not cfg.has(ITAD_KEY) else "Cleared; the env file's key is used."
+        else:
+            msg = ""
+        if form.get("action") == "test":
+            if not cfg.has(ITAD_KEY):
+                return redirect("/settings", f"{msg} Enter a key to test.".strip(), i="prices")
+            try:
+                result = prices.test_itad()
+            except SourceError as exc:
+                service.mark("itad", "auth_error" if exc.auth else "error", str(exc))
+                return redirect("/settings", f"{msg} {exc}".strip(), i="prices", test="err")
+            service.mark("itad", "ok", None)
+            return redirect("/settings", f"{msg} {result}".strip(), i="prices", test="ok")
+        return redirect("/settings", msg or "Nothing changed. Type a key, or tick Clear.", i="prices")
+
+    @app.post("/settings/prices/clear")
+    def clear_prices():
+        n = prices.clear()
+        return redirect(
+            "/settings",
+            f"Forgot {n} kept price look-ups. Prices are looked up again when asked for.",
+            i="prices",
+        )
+
     @app.post("/settings/general")
     def save_general(
         show_dlc: str = Form(""),
@@ -993,5 +1199,5 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     return app
 
 
-def _safe_back(back: str) -> str:
-    return back if back.startswith("/") and not back.startswith("//") else "/sync"
+def _safe_back(back: str, fallback: str = "/sync") -> str:
+    return back if back.startswith("/") and not back.startswith("//") and "\\" not in back else fallback

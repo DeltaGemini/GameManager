@@ -1,0 +1,40 @@
+{# Store prices for a search or one game. Given: pr (the price look-up), mode
+   ('search' or 'game'), mine (library matches by title key, search only) and
+   again (the address that checks again). Drawn in a page or on its own. #}
+<div class="prices" data-prices-result>
+  {% if not pr.games %}
+  <p class="muted small">{% if mode == 'search' %}No store found “{{ pr.query }}”. Check the spelling, or try the store searches below.{% else %}None of the stores GameManager asks lists this game{% if pr.errors %} right now{% endif %}.{% endif %}</p>
+  {% endif %}
+  {% for game in pr.games %}
+  <div class="price-game">
+    {% if mode == 'search' %}
+    {% set m = mine.get(game.key) %}
+    <div class="price-head">
+      <span class="price-name">{{ game.title }}</span>
+      {% if m and m.owned %}<a class="status st-ok" href="/game/{{ m.id }}">YOU OWN IT</a>
+      {% elif m %}<a class="status st-warn" href="/game/{{ m.id }}">ON YOUR {{ m.where|upper }} WISHLIST</a>
+      {% else %}<span class="status">NOT IN YOUR LIBRARY</span>{% endif %}
+      {% if game.platforms %}<span class="tiny muted">{{ game.platforms|join(' · ') }}</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if game.best %}<p class="price-best">Cheapest now: <b>{{ game.best.price_text }}</b> on {{ game.best.store_label }}{% if game.best.platform != 'PC' %} ({{ game.best.platform }}){% endif %}</p>{% endif %}
+    {% if game.offers %}
+    <ul class="price-list">
+      {% for o in game.offers %}{% include "_price_row.html" %}{% endfor %}
+    </ul>
+    {% endif %}
+    {% if game.other %}
+    <p class="tiny muted price-sub">More PC stores, in US dollars{% if game.other[0].via %} (from {{ game.other[0].via }}){% endif %}</p>
+    <ul class="price-list">
+      {% for o in game.other %}{% include "_price_row.html" %}{% endfor %}
+    </ul>
+    {% endif %}
+    {% if game.low %}<p class="small muted">Lowest price ever seen: <b>{{ game.low.text }}</b> ({{ game.low.via }}{% if game.low.when %}, {{ game.low.when }}{% endif %})</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% if pr.links %}
+  <p class="small price-links">Search {% for l in pr.links %}<a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.label }} <span aria-hidden="true">↗</span></a>{% if not loop.last %} · {% endif %}{% endfor %}<span class="muted"> (no prices from these without signing in)</span></p>
+  {% endif %}
+  {% for e in pr.errors %}<p class="tiny txt-err">{{ e.store }}: {{ e.message }}</p>{% endfor %}
+  <p class="tiny muted">Prices for {{ region_label }}, checked {{ pr.fetched_at }}{% if pr.stale %}, so they may have changed{% endif %}. <a href="{{ again }}" data-prices-load="{{ again_frag }}">Check again</a> · <a href="/settings?i=prices">Price settings</a></p>
+</div>

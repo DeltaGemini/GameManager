@@ -1,0 +1,4 @@
+<li><a class="price-row" href="{{ o.url }}" target="_blank" rel="noopener noreferrer">
+  <span class="stack"><span class="strong">{{ o.store_label }}{% if o.platform != 'PC' %} · {{ o.platform }}{% endif %} <span aria-hidden="true">↗</span></span>{% if o.title != (game.title if mode == 'search' else pr.query) %}<span class="tiny muted">{{ o.title }}</span>{% endif %}</span>
+  <span class="price-amt">{% if o.cut %}<s class="muted small">{{ o.regular_text }}</s> <span class="price-cut">−{{ o.cut }}%</span> {% endif %}<b>{{ o.price_text }}</b></span>
+</a></li>

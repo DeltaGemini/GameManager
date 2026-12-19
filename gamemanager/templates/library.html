@@ -26,6 +26,10 @@
           <span class="rowlabel">Kind</span>
           {% for k, label, href in group_chips %}<a class="gd-chip{% if group == k %} on{% endif %}" href="{{ href }}"{% if group == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
         </div>
+        <div class="chiprow" role="group" aria-label="Playing">
+          <span class="rowlabel">Playing</span>
+          {% for k, label, href in status_chips %}<a class="gd-chip{% if status == k %} on{% endif %}" href="{{ href }}"{% if status == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+        </div>
       </div>
     </div>
     <nav class="system-list" aria-label="Sources">
@@ -39,6 +43,17 @@
         <span class="system-text"><span class="system-name">{{ src(c.key).label }}</span><span class="system-stats"><span>Games: {{ c.owned }}</span>{% if c.wish %}<span class="wish">Wishlist: {{ c.wish }}</span>{% endif %}</span></span>
       </a>
       {% endif %}{% endfor %}
+    </nav>
+    <div class="sidebar-header sidebar-sub"><div class="sidebar-header-title"><h2>Collections</h2><a class="linkbtn" href="/settings?i=collections">Manage</a></div></div>
+    <nav class="system-list" aria-label="Collections">
+      {% for c in collections %}
+      <a class="system-item{% if c.on %} active{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %} title="{% if c.on %}Show every collection{% else %}Only {{ c.name }}{% endif %}">
+        <span class="system-tile all" aria-hidden="true"><span class="ic">{{ icon('collection') }}</span><span class="lbl">{{ c.n }}</span></span>
+        <span class="system-text"><span class="system-name">{{ c.name }}</span><span class="system-stats"><span>Games: {{ c.n }}</span></span></span>
+      </a>
+      {% else %}
+      <p class="small muted sidebar-note">Make lists like “Co-op” or “Play next” from any game's page.</p>
+      {% endfor %}
     </nav>
   </aside>
 
@@ -56,6 +71,8 @@
         <input type="hidden" name="group" value="{{ group }}">
         {% if view == 'covers' %}<input type="hidden" name="view" value="covers">{% endif %}
         {% for s in src_sel %}<input type="hidden" name="src" value="{{ s }}">{% endfor %}
+        {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+        {% if col is not none %}<input type="hidden" name="col" value="{{ col }}">{% endif %}
         <label class="search"><span class="sr-only">Search games</span>
           <input class="filter-input" type="search" name="q" value="{{ q }}" placeholder="Search games" title="Search title, genre, developer or system" data-search-key>
           <kbd aria-hidden="true">/</kbd>
@@ -111,7 +128,7 @@
           <span class="game-text">
             <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
             <span class="game-sub">{{ t.sub }}</span>
-            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}</span>
+            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
           </span>
           {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag" title="Owned {{ t.copies }} times">x{{ t.copies }}</span>{% endif %}
         </span>

@@ -31,7 +31,7 @@ from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, extra_defaults, source_
 from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
-from .library import MANUAL_PREFIX, Game
+from .library import MANUAL_PREFIX, PLAY_STATUS_KEYS, PLAY_STATUSES, Game
 from .matching import loose_key, strict_key
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .metadata.igdb import to_metadata
@@ -77,7 +77,7 @@ PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
 log = logging.getLogger("gamemanager.web")
 
-PAGE_SECTIONS = ("appearance", "general", "notifications", "art", "prices", "backup")
+PAGE_SECTIONS = ("appearance", "general", "collections", "notifications", "art", "prices", "backup")
 ITAD_CREDENTIAL = Credential(
     "API key",
     ITAD_KEY,
@@ -336,6 +336,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             if g.wishlist_only
             else None,
             "alert": alert_view(g) if g.wishlist_only else None,
+            "play_statuses": PLAY_STATUSES,
+            "all_collections": lib.collections(),
         }
 
     def alert_view(g: Game) -> dict:
@@ -531,11 +533,19 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         view: str = "list",
         selected: Game | None = None,
         n: int = PAGE,
+        status: str = "",
+        col: int | None = None,
     ) -> HTMLResponse:
         src = src or []
         view = view if view in VIEWS else "list"
+        status = status if status in PLAY_STATUS_KEYS or status == "none" else ""
+        cols = lib.collections()
+        if col is not None and not any(c["id"] == col for c in cols):
+            col = None
         games = lib.all_games()
-        shown = lib.search(games, q=q, own=own, group=group, sources=src, sort=sort)
+        shown = lib.search(
+            games, q=q, own=own, group=group, sources=src, sort=sort, status=status, collection=col
+        )
         # A big library is drawn a page at a time; "Show more" adds the next page.
         # The chosen game is always in what is drawn, so its row stays highlighted.
         n = max(PAGE, n - n % PAGE)
@@ -549,7 +559,17 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         present = [s for s in SOURCE_ORDER if any(s in g.sources for g in games)]
 
         def link(**change) -> str:
-            params = {"q": q, "own": own, "group": group, "src": src, "sort": sort, "view": view, "n": n}
+            params = {
+                "q": q,
+                "own": own,
+                "group": group,
+                "src": src,
+                "sort": sort,
+                "view": view,
+                "n": n,
+                "status": status,
+                "col": col,
+            }
             if set(change) - {"game", "view", "n"}:
                 params["n"] = PAGE  # other filters: start again at the top
             params.update(change)
@@ -616,11 +636,20 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 ]
             ],
             src_chips=src_chips,
+            status=status,
+            col=col,
+            status_chips=[
+                (k, label, link(status=k)) for k, label in [("", "Any"), *PLAY_STATUSES, ("none", "Not set")]
+            ],
+            collections=[
+                {**c, "on": c["id"] == col, "href": link(col=None if c["id"] == col else c["id"])}
+                for c in cols
+            ],
             all_sources_href=link(src=[]),
             list_href=link(view="list", game=selected.id if selected else None),
             covers_href=link(view="covers", game=selected.id if selected else None),
             close_href=link(),
-            has_filters=bool(q or src or group != "all" or own != "owned"),
+            has_filters=bool(q or src or group != "all" or own != "owned" or status or col is not None),
             empty_library=not games,
             **ctx,
         )
@@ -636,11 +665,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         view: str = "list",
         game: int | None = None,
         n: int = PAGE,
+        status: str = "",
+        col: int | None = None,
     ):
         selected = lib.get(game) if game is not None else None
         if selected is not None and not selected.entries:
             selected = None
-        return library_page(request, q, own, group, src, sort, view, selected, n)
+        return library_page(request, q, own, group, src, sort, view, selected, n, status, col)
 
     @app.get("/game/{game_id}", response_class=HTMLResponse)
     def game_page(request: Request, game_id: int):
@@ -649,6 +680,56 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         if g is None or not g.entries:
             raise HTTPException(404, "Game not found")
         return library_page(request, selected=g)
+
+    @app.post("/game/{game_id}/status")
+    def play_status(game_id: int, status: str = Form("")):
+        g = game_or_404(game_id)
+        lib.set_play_status(g.id, status or None)
+        label = dict(PLAY_STATUSES).get(status)
+        return redirect(f"/game/{g.id}", f"Marked as {label}." if label else "Status cleared.")
+
+    @app.post("/game/{game_id}/collections")
+    async def game_collections(game_id: int, request: Request):
+        g = game_or_404(game_id)
+        form = await request.form()
+        chosen = set()
+        for v in form.getlist("col"):
+            try:
+                chosen.add(int(str(v)))
+            except ValueError:
+                continue
+        new = str(form.get("new") or "").strip()
+        if new:
+            try:
+                chosen.add(lib.add_collection(new))
+            except ValueError as exc:
+                return redirect(f"/game/{g.id}", f"Not saved: {exc}")
+        lib.set_collections(g.id, chosen)
+        return redirect(f"/game/{g.id}", "Collections saved.")
+
+    @app.post("/collections")
+    def collection_add(name: str = Form("")):
+        try:
+            lib.add_collection(name)
+        except ValueError as exc:
+            return redirect("/settings", f"Not made: {exc}", i="collections")
+        return redirect("/settings", "Collection made. Add games to it from their page.", i="collections")
+
+    @app.post("/collections/{collection_id}")
+    def collection_edit(collection_id: int, name: str = Form(""), action: str = Form("rename")):
+        c = lib.collection(collection_id)
+        if c is None:
+            raise HTTPException(404, "No such collection")
+        if action == "delete":
+            lib.delete_collection(collection_id)
+            return redirect(
+                "/settings", f"Deleted {c['name']}. Its games stay in the library.", i="collections"
+            )
+        try:
+            lib.rename_collection(collection_id, name)
+        except ValueError as exc:
+            return redirect("/settings", f"Not renamed: {exc}", i="collections")
+        return redirect("/settings", "Renamed.", i="collections")
 
     @app.post("/game/{game_id}/price-alert")
     def price_alert(game_id: int, target: str = Form(""), action: str = Form("save")):
@@ -967,6 +1048,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             art=art_view() if i == "art" else None,
             price=price_settings_view() if i == "prices" else None,
             backup=backups.summary() if i == "backup" else None,
+            collections=lib.collections() if i == "collections" else None,
             min_passphrase=MIN_PASSPHRASE,
             test_result=request.query_params.get("test", ""),
         )

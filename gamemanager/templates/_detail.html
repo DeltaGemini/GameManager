@@ -29,6 +29,7 @@
       <div class="gd-info">
         <dl class="gd-facts">
           <dt>Status</dt><dd class="strong {% if g.owned %}txt-ok{% else %}txt-accent{% endif %}">{% if g.owned %}Owned {% if g.owned_sources|length > 1 %}{{ g.owned_sources|length }} times{% else %}once{% endif %}{% else %}Wishlist{% endif %}</dd>
+          {% if g.play_status %}<dt>Playing</dt><dd>{{ (play_statuses|selectattr(0, 'equalto', g.play_status)|first)[1] }}</dd>{% endif %}
           <dt>Released</dt><dd>{{ g.year or 'Unknown' }}</dd>
           <dt>Developer</dt><dd>{{ g.developer or 'Unknown' }}</dd>
           {% if g.genre %}<dt>Genre</dt><dd>{{ g.genre }}</dd>{% endif %}
@@ -39,6 +40,24 @@
       </div>
     </div>
     <div class="gd-sections">
+      <details class="gd-section" open>
+        <summary><span class="gd-section-title">Your lists</span><span class="gd-section-summary">{% set names = all_collections|selectattr('id', 'in', g.collections)|map(attribute='name')|list %}{{ names|join(', ') if names else 'Not on a list' }}</span></summary>
+        <div class="gd-section-body">
+          <form class="gd-row" method="post" action="/game/{{ g.id }}/status">
+            <label class="stack"><span class="strong">Playing</span><span class="gd-note">Backlog, playing, played or dropped. Filter by it in the Library.</span></label>
+            <span class="price-alert-row"><select name="status" data-autosubmit aria-label="Playing status">
+              <option value="">Not set</option>
+              {% for k, label in play_statuses %}<option value="{{ k }}"{% if g.play_status == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select><noscript><button class="btn btn-secondary btn-small" type="submit">Save</button></noscript></span>
+          </form>
+          <form method="post" action="/game/{{ g.id }}/collections" class="col-form">
+            <fieldset class="col-picks"><legend class="strong">Collections</legend>
+              {% for c in all_collections %}<label class="check-row small"><input type="checkbox" name="col" value="{{ c.id }}"{% if c.id in g.collections %} checked{% endif %}> {{ c.name }}</label>{% endfor %}
+            </fieldset>
+            <span class="price-alert-row"><input class="filter-input" name="new" maxlength="40" placeholder="New collection, e.g. Co-op" aria-label="New collection"><button class="btn btn-secondary btn-small" type="submit">Save</button></span>
+          </form>
+        </div>
+      </details>
       <details class="gd-section" open>
         <summary><span class="gd-section-title">{% if g.owned %}You own it on{% else %}Wishlisted on{% endif %}</span><span class="gd-section-summary">{{ links|length }} {{ 'entry' if links|length == 1 else 'entries' }}</span></summary>
         <div class="gd-section-body">

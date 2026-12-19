@@ -48,6 +48,10 @@ to each store page and to the matching RetroManager entry, and answers
   never their values. Per-integration switches for enabled, wishlist and DLC;
   general switches for showing DLC, IGDB metadata and the auto-sync schedule
   (every night at a time you choose, by default 03:00, or every 1 or 6 hours).
+- **Collections and playing status**: your own lists ("Co-op", "Play next"),
+  made and ticked on a game's page and managed in Settings › Collections, plus
+  a Backlog / Playing / Played / Dropped status per game. Both filter the
+  Library (sidebar), are kept when duplicates are merged, and go into backups.
 - **Notifications** through [ntfy](https://ntfy.sh): an alert when a sync fails,
   a store login expires or a key is rejected (and when it works again), and
   when a wishlist game drops below your price. See below.

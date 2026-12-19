@@ -667,3 +667,13 @@ html[data-screen="tv"] .switch:checked::after { left: 1.67rem; }
 .price-alert-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .price-alert-row input { width: 7rem; flex: 0 0 auto; }
 .plain-list { list-style: none; margin: 0; padding: 0; }
+
+/* Collections and playing status */
+.sidebar-sub { margin-top: 0.6rem; }
+.sidebar-note { padding: 0 1rem 1rem; }
+.col-form { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.6rem; }
+.col-picks { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+.col-picks legend { margin-bottom: 0.3rem; }
+.badge.play-playing { color: var(--accent-pink); border-color: var(--accent-pink); }
+.badge.play-backlog { color: var(--accent-orange); border-color: var(--accent-orange); }
+.badge.play-played { color: var(--success); border-color: var(--success); }

@@ -97,6 +97,11 @@ addresses.
 
 - On GitHub, turn on **Secret scanning** and **Push protection** under
   Settings → Code security for this repository.
+- The `docker` CI check scans the built image with
+  [Trivy](https://github.com/aquasecurity/trivy) and fails on critical or high
+  findings that have a fix available. The image ships without pip, and the
+  published image is rebuilt every Monday so Debian security fixes reach
+  `:latest` on their own.
 
 ## Deploying on the home server
 

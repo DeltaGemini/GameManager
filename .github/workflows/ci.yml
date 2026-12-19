@@ -53,3 +53,13 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           curl -fsS http://127.0.0.1:8080/ | grep -q "Your library"
           docker rm -f gm
+      - name: Vulnerability scan (Trivy)
+        # Fails on critical or high findings that have a fix available.
+        # Debian packages with no fix yet are reported but don't fail the build.
+        env:
+          TRIVY_VERSION: 0.77.0
+        run: |
+          curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            | tar -xz trivy
+          ./trivy image --skip-version-check --scanners vuln --severity CRITICAL,HIGH \
+            --ignore-unfixed --exit-code 1 gamemanager:ci

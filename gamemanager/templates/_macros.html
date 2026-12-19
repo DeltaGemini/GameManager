@@ -1,6 +1,14 @@
+{# An icon from static/icons/stores.svg, drawn in the text colour (or a source's own, by class) #}
+{% macro icon(name, cls='') -%}
+<svg class="ico{% if cls %} {{ cls }}{% endif %}" aria-hidden="true" focusable="false"><use href="{{ icon_href }}#si-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{# A Library source's own icon, in its colour #}
+{% macro src_icon(key) -%}{{ icon(store_icon(key), 'src-' ~ key) }}{%- endmacro %}
+
 {% macro badge(key) -%}
 {%- set s = src(key) -%}
-<span class="badge"><span class="sq src-{{ key }}"></span>{{ s.short }}</span>
+<span class="badge">{{ src_icon(key) }}{{ s.short }}</span>
 {%- endmacro %}
 
 {% macro cover(g, pal, kind_label, big=False, thumb=False) -%}
@@ -21,5 +29,5 @@
 {# A source's tile, as RetroManager draws a system's: its colour, an icon and its short name #}
 {% macro source_tile(key) -%}
 {%- set s = src(key) -%}
-<span class="system-tile src-{{ key }}" aria-hidden="true"><span class="ic">{{ group_icon(s.group) }}</span><span class="lbl">{{ s.short }}</span></span>
+<span class="system-tile src-{{ key }}" aria-hidden="true"><span class="ic">{{ icon(store_icon(key)) }}</span><span class="lbl">{{ s.short }}</span></span>
 {%- endmacro %}

@@ -46,6 +46,11 @@ to each store page and to the matching RetroManager entry, and answers
   On a phone, Settings shows its list of sections first (Appearance, General,
   each integration) and then just the one you pick, with "All settings" to go
   back.
+- **Store icons**: each store's own icon (Steam, GOG, Epic, Ubisoft, EA,
+  PlayStation, Xbox, Nintendo Switch, RetroManager) on the Library's sources,
+  the badges, Settings, Sync, store links and price rows. They take their
+  colour from the theme and are drawn as vectors, so they stay sharp on a
+  phone or a TV. A source or shop with no icon gets a game pad or a shop.
 - **Themes**: the same eleven colour themes as RetroManager (Midnight,
   Daylight, Black, Slate, Terminal, Sepia, Switch, Switch Light, Starship
   Panels, Starship Panels · Blue, Starship Bridge · 1960s), from the 🎨 Theme
@@ -519,3 +524,9 @@ theme list, `static/themes.css` the palettes and `static/app.css` the layout.
 | Antonio font (Starship Panels themes) | `gamemanager/static/themes/starship/Antonio.ttf` | The Antonio Project Authors | SIL Open Font License 1.1 (`Antonio-OFL.txt`) |
 | Michroma font (Starship Bridge theme) | `gamemanager/static/themes/starship/Michroma-Regular.ttf` | The Michroma Project Authors | SIL Open Font License 1.1 (`Michroma-OFL.txt`) |
 | Night-sky background (Switch theme) | `gamemanager/static/themes/switch/background.svg` | Drawn for RetroManager by its `tools/make_background.py` | Same as RetroManager |
+| Store icons (Steam, GOG, Epic, Ubisoft, EA, PlayStation, Humble, itch.io) | `gamemanager/static/icons/stores.svg`, from `vendor/icons/simple-icons/` | [Simple Icons](https://simpleicons.org) contributors | CC0 1.0 |
+| Xbox, Nintendo Switch and general icons | `gamemanager/static/icons/stores.svg`, from `vendor/icons/bootstrap-icons/` | [Bootstrap Icons](https://icons.getbootstrap.com), The Bootstrap Authors | MIT (`vendor/icons/bootstrap-icons/LICENSE`) |
+
+Store names and logos belong to their owners and are shown only to say which
+store a game is from. The icons are vendored (no CDN) and built into one
+sprite by `python scripts/make_store_icons.py`; see `vendor/icons/README.md`.

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, cover, source_tile with context %}
+{% from "_macros.html" import badge, cover, icon, source_tile with context %}
 {% block title %}{% if g %}{{ g.title }} · {% else %}Library · {% endif %}GameManager{% endblock %}
 {% block shell_class %}shell shell-library{% endblock %}
 {% block subbar %}
@@ -31,7 +31,7 @@
     </div>
     <nav class="system-list" aria-label="Sources">
       <a class="system-item{% if not src_sel %} active{% endif %}" href="{{ all_sources_href }}"{% if not src_sel %} aria-current="true"{% endif %}>
-        <span class="system-tile all" aria-hidden="true"><span class="ic">🎮</span><span class="lbl">ALL</span></span>
+        <span class="system-tile all" aria-hidden="true"><span class="ic">{{ icon('all') }}</span><span class="lbl">ALL</span></span>
         <span class="system-text"><span class="system-name">All sources</span><span class="system-stats"><span>Games: {{ summary.owned }}</span>{% if summary.wish %}<span class="wish">Wishlist: {{ summary.wish }}</span>{% endif %}</span></span>
       </a>
       {% for c in src_chips %}{% if c.present or c.on %}

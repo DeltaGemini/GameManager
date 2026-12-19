@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import src_icon with context %}
 {% block title %}Sync · GameManager{% endblock %}
 {% block content %}
 <section aria-labelledby="page-h" class="page">
@@ -11,7 +12,7 @@
     {% for c in cards + [meta] %}
     <div class="panel card">
       <div class="card-head">
-        <span class="card-title"><span class="sq src-{{ c.key }}"></span>{{ c.info.label }}</span>
+        <span class="card-title">{{ src_icon(c.key) }}{{ c.info.label }}</span>
         <span class="status st-{{ c.status_cls }}">{{ c.status }}</span>
       </div>
       <div class="small">{{ c.method }}</div>

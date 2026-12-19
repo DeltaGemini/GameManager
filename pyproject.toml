@@ -23,7 +23,7 @@ build-backend = "setuptools.build_meta"
 include = ["gamemanager*"]
 
 [tool.setuptools.package-data]
-gamemanager = ["templates/*.html", "static/*"]
+gamemanager = ["templates/*.html", "static/*", "static/*/*", "static/*/*/*"]
 
 [tool.ruff]
 line-length = 110

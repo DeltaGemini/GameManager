@@ -21,6 +21,7 @@ from .art.steamgriddb import SteamGridDBError
 from .art.store import KINDS as ART_KINDS
 from .config import Config, load_config
 from .db import Database
+from .icons import shop_icon, store_icon
 from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, extra_defaults, source_info
 from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
@@ -60,7 +61,7 @@ NAV = [
     ("sync", "/sync", "Sync", "🔄"),
     ("settings", "/settings", "Settings", "⚙️"),
 ]
-GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "ℹ️"}
+ICON_SPRITE = f"/static/icons/stores.svg?v={__version__}"  # store icons (scripts/make_store_icons.py)
 VIEWS = ("list", "covers")
 PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
@@ -146,6 +147,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
 
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
+    # Store icons, for every template including fragments drawn on their own
+    templates.env.globals.update(store_icon=store_icon, shop_icon=shop_icon, icon_href=ICON_SPRITE)
     app.state.service = service
 
     # ----------------------------------------------------------- helpers
@@ -189,7 +192,6 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 else "All integrations OK"
             ),
             "src": source_info,
-            "group_icon": lambda grp: GROUP_ICONS.get(grp, "🎮"),
             "version": __version__,
         }
         base.update(ctx)

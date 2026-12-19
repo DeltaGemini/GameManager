@@ -177,6 +177,16 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .sq { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: 0 0 auto; background: var(--c, var(--text-secondary)); }
 .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .badge .sq { width: 7px; height: 7px; }
+/* Store icons (static/icons/stores.svg): drawn with currentColor, so each theme colours them.
+   A source's icon takes its colour mixed toward the theme's text, so it reads on light and dark themes. */
+.ico { width: 1.15em; height: 1.15em; flex: 0 0 auto; display: inline-block; vertical-align: -0.2em; fill: currentColor; overflow: visible; }
+.ico[class*="src-"], .ico.sq-accent { color: color-mix(in srgb, var(--c) 72%, var(--text-primary)); }
+.badge .ico { width: 1.05em; height: 1.05em; }
+.card-title .ico, .settings-head .ico { width: 1.3em; height: 1.3em; }
+.settings-nav .system-item .ico { width: 1.35em; height: 1.35em; }
+.gd-btn.primary .ico { color: currentColor; }
+.price-row .shop-ico { color: var(--text-secondary); margin-right: 2px; }
+.system-tile .ic .ico { width: 1.6rem; height: 1.6rem; vertical-align: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
 .badge.dlc { border-color: var(--accent-orange); color: var(--accent-orange); }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .status { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--text-secondary); color: var(--text-secondary); white-space: nowrap; }
@@ -224,7 +234,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
     background: linear-gradient(160deg, var(--c) 0%, color-mix(in srgb, var(--c) 55%, #000) 100%);
     color: #fff; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
-.system-tile .ic { font-size: 1.45rem; line-height: 1; }
+.system-tile .ic { font-size: 1.45rem; line-height: 1; display: flex; }
 .system-tile.all { --c: var(--accent-blue); }
 .system-text { min-width: 0; padding: 8px 12px 8px 0; }
 .system-name { font-weight: 600; font-size: 1.07rem; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

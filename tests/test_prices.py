@@ -471,6 +471,10 @@ def test_check_finds_a_game_not_in_the_library(web, stores):
     assert 'rel="noopener noreferrer"' in frag
     assert "Lowest price ever seen" in frag
     assert "<html" not in frag
+    # Each shop's icon, from the local sprite (the fragment is drawn on its own)
+    for icon in ("#si-steam", "#si-switch", "#si-xbox"):
+        assert icon in frag, icon
+    assert "/static/icons/stores.svg" in frag
     # The same search, kept: shown in the page with no new requests.
     asked = len(stores.requests)
     page = web.get("/check?q=Starfall+Harbor").text

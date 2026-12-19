@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import toggle %}
+{% from "_macros.html" import icon, src_icon, toggle with context %}
 {% block title %}Settings · GameManager{% endblock %}
 {% block content %}
 <section aria-labelledby="page-h" class="page{% if picked %} settings-picked{% endif %}">
@@ -7,15 +7,15 @@
   <p class="page-intro">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Keys, IDs and addresses are entered here and only ever shown as set, missing or rejected, never their values.</p>
   <div class="settings{% if picked %} picked{% endif %}">
     <nav aria-label="Settings sections" class="settings-nav">
-      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Appearance</span><span class="tiny muted">Colour theme</span><span aria-hidden="true">🎨</span></a>
-      <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span><span aria-hidden="true">🔧</span></a>
-      <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span><span aria-hidden="true">🖼️</span></a>
-      <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span><span aria-hidden="true">🏷️</span></a>
+      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Colour theme</span></a>
+      <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span></a>
+      <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
+      <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
       {% for label, items in groups %}
       <div class="rowlabel">{{ label }}</div>
       {% for it in items %}
       <a class="system-item{% if it.key == section %} active{% endif %}" href="/settings?i={{ it.key }}"{% if it.key == section %} aria-current="page"{% endif %}>
-        <span class="sq src-{{ it.key }}"></span><span class="system-name">{{ it.info.label }}</span><span class="rm-dot st-{{ it.status_cls }}" aria-hidden="true"></span><span class="tiny muted">{{ it.status }}</span>
+        {{ src_icon(it.key) }}<span class="system-name">{{ it.info.label }}</span><span class="rm-dot st-{{ it.status_cls }}" aria-hidden="true"></span><span class="tiny muted">{{ it.status }}</span>
       </a>
       {% endfor %}
       {% endfor %}
@@ -152,7 +152,7 @@
       </section>
       {% else %}
       <div class="panel detailcard">
-        <div class="settings-head"><span class="sq src-{{ sel.key }}"></span><h2>{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></div>
+        <div class="settings-head">{{ src_icon(sel.key) }}<h2>{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></div>
         <p>{{ sel.method }}</p>
         <div>
           <h3>Connection</h3>

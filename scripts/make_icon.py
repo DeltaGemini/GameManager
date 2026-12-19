@@ -6,10 +6,10 @@ controller instead of a cartridge, in cyan-to-purple instead of orange-to-purple
 same block letters. Shapes alone: no font and nobody's artwork.
 
     icon.svg              the full icon (home screens, the manifest)
-    favicon.svg           the browser tab's: the controller alone, filling the square,
-                          on nothing, with a dark rim so it holds on light and dark tabs
+    favicon.svg           the browser tab's: the header's own pixel controller (base.html,
+                          .rm-brand), in the default Midnight theme's colours
     icon-192.png, icon-512.png, apple-touch-icon.png (180, no transparency)
-    favicon.ico           16, 32 and 48 px, from favicon.svg
+    favicon.ico           the same pixels at 16, 32 and 48 px, kept sharp
 
 Run after changing the drawing:  python scripts/make_icon.py
 The .png files need rsvg-convert, or Node with Playwright (and its Chromium);
@@ -23,7 +23,6 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,26 +53,15 @@ def letters(left: float, top: float, cell: float) -> str:
     return "".join(out)
 
 
-def icon(tab: bool = False) -> str:
-    """The icon. `tab`: for a browser tab, where it's tiny: the controller alone, on nothing."""
-    # In a tab, square it round the controller: it's wider than tall
-    view = "40 47 432 432" if tab else "0 0 512 512"
-    behind = (
-        ""
-        if tab
-        else f'''<rect width="512" height="512" fill="url(#night)"/>
+def icon() -> str:
+    """The full icon, for home screens and the manifest."""
+    behind = f'''<rect width="512" height="512" fill="url(#night)"/>
   <rect width="512" height="512" fill="url(#glow)"/>
   <!-- Stars, as squares -->
   <g fill="#fff"><rect x="66" y="78" width="10" height="10" opacity="0.7"/><rect x="432" y="96" width="8" height="8" opacity="0.5"/><rect x="88" y="430" width="8" height="8" opacity="0.45"/><rect x="418" y="424" width="10" height="10" opacity="0.6"/><rect x="250" y="44" width="7" height="7" opacity="0.4"/></g>
   <!-- Its shadow -->
   <path d="{BODY}" transform="translate(0 14)" fill="#000" opacity="0.35"/>'''
-    )
-    rim = (
-        f'\n  <path d="{BODY}" fill="none" stroke="#0b0f2a" stroke-opacity="0.55" stroke-width="12" stroke-linejoin="round"/>'
-        if tab
-        else ""
-    )
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}" width="512" height="512" role="img" aria-label="GameManager">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="GameManager">
   <!-- GameManager's icon (scripts/make_icon.py): a controller, with GM in RetroManager's block letters -->
   <defs>
     <linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2150"/><stop offset="1" stop-color="#070a1c"/></linearGradient>
@@ -88,7 +76,7 @@ def icon(tab: bool = False) -> str:
     <!-- Light across it, and shade along the bottom -->
     <path d="M40 136 H250 L170 400 H40 Z" fill="#fff" opacity="0.13"/>
     <rect x="40" y="290" width="432" height="110" fill="#000" opacity="0.16"/>
-  </g>{rim}
+  </g>
   <!-- The d-pad -->
   <path d="M130 186 H162 V218 H194 V250 H162 V282 H130 V250 H98 V218 H130 Z" fill="#0b0f2a"/>
   <!-- The four buttons -->
@@ -100,6 +88,48 @@ def icon(tab: bool = False) -> str:
   <g fill="url(#ink)">{letters(212.5, 187.5, 7.5)}</g>
 </svg>
 '''
+
+
+# The header logo (templates/base.html), pixel by pixel: 16x16, "bg" behind a controller in "fg"
+TAB_BG, TAB_FG = "#14194f", "#ff6b9d"  # Midnight's --bg-tertiary and --accent-pink
+TAB_PIXELS = [  # (x, y, width, height, colour)
+    (1, 4, 14, 8, "fg"),
+    (3, 6, 1, 4, "bg"),
+    (2, 7, 3, 2, "bg"),
+    (11, 6, 2, 2, "bg"),
+    (12, 8, 2, 2, "bg"),
+    (5, 12, 2, 2, "fg"),
+    (9, 12, 2, 2, "fg"),
+]
+
+
+def tab_icon() -> str:
+    """The browser tab's icon: the header logo on its square, with the corner pixels left clear."""
+    colour = {"bg": TAB_BG, "fg": TAB_FG}
+    rects = "".join(
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{colour[c]}"/>' for x, y, w, h, c in TAB_PIXELS
+    )
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" role="img" aria-label="GameManager">
+  <!-- GameManager's tab icon (scripts/make_icon.py): the header's pixel controller -->
+  <path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="{TAB_BG}"/>
+  {rects}
+</svg>
+'''
+
+
+def tab_image(size: int):
+    """The tab icon as a Pillow image, each pixel an exact square of `size` / 16."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((0, 0, 15, 15), fill=TAB_BG)
+    for x, y in ((0, 0), (15, 0), (0, 15), (15, 15)):
+        img.putpixel((x, y), (0, 0, 0, 0))
+    colour = {"bg": TAB_BG, "fg": TAB_FG}
+    for x, y, w, h, c in TAB_PIXELS:
+        draw.rectangle((x, y, x + w - 1, y + h - 1), fill=colour[c])
+    return img.resize((size, size), Image.NEAREST)
 
 
 def render(svg: Path, size: int, out: Path, background: str | None = None) -> None:
@@ -129,21 +159,16 @@ const [svg, size, out, bg] = JSON.parse(process.argv[1]);
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "icon.svg").write_text(icon(), encoding="utf-8")
-    (OUT / "favicon.svg").write_text(icon(tab=True), encoding="utf-8")
+    (OUT / "favicon.svg").write_text(tab_icon(), encoding="utf-8")
     print(f"Wrote {OUT / 'icon.svg'} and favicon.svg")
     try:
         for size in (192, 512):
             render(OUT / "icon.svg", size, OUT / f"icon-{size}.png")
         render(OUT / "icon.svg", 180, OUT / "apple-touch-icon.png", background="#0a0e27")
-        from PIL import Image
-
-        with tempfile.TemporaryDirectory() as tmp:
-            big = Path(tmp) / "tab.png"
-            render(OUT / "favicon.svg", 256, big)
-            img = Image.open(big).convert("RGBA")
-            buf = io.BytesIO()
-            img.save(buf, format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
-            (OUT / "favicon.ico").write_bytes(buf.getvalue())
+        sizes = [tab_image(n) for n in (48, 32, 16)]
+        buf = io.BytesIO()
+        sizes[0].save(buf, format="ICO", sizes=[(48, 48), (32, 32), (16, 16)], append_images=sizes[1:])
+        (OUT / "favicon.ico").write_bytes(buf.getvalue())
     except (OSError, subprocess.CalledProcessError, ImportError) as exc:
         print(f"The .png and .ico files weren't made: {exc}")
         return 1

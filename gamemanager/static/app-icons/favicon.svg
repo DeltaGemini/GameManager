@@ -1,27 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 47 432 432" width="512" height="512" role="img" aria-label="GameManager">
-  <!-- GameManager's icon (scripts/make_icon.py): a controller, with GM in RetroManager's block letters -->
-  <defs>
-    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2150"/><stop offset="1" stop-color="#070a1c"/></linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.47" r="0.5"><stop offset="0" stop-color="#3fc8ff" stop-opacity="0.5"/><stop offset="0.6" stop-color="#6a4fe0" stop-opacity="0.16"/><stop offset="1" stop-color="#6a4fe0" stop-opacity="0"/></radialGradient>
-    <linearGradient id="shell" gradientUnits="userSpaceOnUse" x1="60" y1="136" x2="452" y2="390"><stop offset="0" stop-color="#22d3ee"/><stop offset="0.5" stop-color="#4f6dff"/><stop offset="1" stop-color="#9a3bd6"/></linearGradient>
-    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="206" y1="180" x2="306" y2="240"><stop offset="0" stop-color="#bff6ff"/><stop offset="0.5" stop-color="#ffffff"/><stop offset="1" stop-color="#e9c8ff"/></linearGradient>
-    <clipPath id="in"><path d="M170 136 H342 C398 136 428 166 440 226 L460 326 C468 368 442 390 412 380 C390 374 376 356 360 332 L344 306 H168 L152 332 C136 356 122 374 100 380 C70 390 44 368 52 326 L72 226 C84 166 114 136 170 136 Z"/></clipPath>
-  </defs>
-  
-  <path d="M170 136 H342 C398 136 428 166 440 226 L460 326 C468 368 442 390 412 380 C390 374 376 356 360 332 L344 306 H168 L152 332 C136 356 122 374 100 380 C70 390 44 368 52 326 L72 226 C84 166 114 136 170 136 Z" fill="url(#shell)"/>
-  <g clip-path="url(#in)">
-    <!-- Light across it, and shade along the bottom -->
-    <path d="M40 136 H250 L170 400 H40 Z" fill="#fff" opacity="0.13"/>
-    <rect x="40" y="290" width="432" height="110" fill="#000" opacity="0.16"/>
-  </g>
-  <path d="M170 136 H342 C398 136 428 166 440 226 L460 326 C468 368 442 390 412 380 C390 374 376 356 360 332 L344 306 H168 L152 332 C136 356 122 374 100 380 C70 390 44 368 52 326 L72 226 C84 166 114 136 170 136 Z" fill="none" stroke="#0b0f2a" stroke-opacity="0.55" stroke-width="12" stroke-linejoin="round"/>
-  <!-- The d-pad -->
-  <path d="M130 186 H162 V218 H194 V250 H162 V282 H130 V250 H98 V218 H130 Z" fill="#0b0f2a"/>
-  <!-- The four buttons -->
-  <circle cx="380" cy="198" r="17" fill="#ffd27a"/><circle cx="414" cy="234" r="17" fill="#ff6a9a"/>
-  <circle cx="346" cy="234" r="17" fill="#7cf0c8"/><circle cx="380" cy="270" r="17" fill="#e9c8ff"/>
-  <!-- The label -->
-  <rect x="204" y="176" width="104" height="76" rx="10" fill="#0b0f2a"/>
-  <rect x="204" y="176" width="104" height="76" rx="10" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="3"/>
-  <g fill="url(#ink)"><rect x="220.0" y="187.5" width="10.9" height="7.9"/><rect x="227.5" y="187.5" width="10.9" height="7.9"/><rect x="235.0" y="187.5" width="10.9" height="7.9"/><rect x="242.5" y="187.5" width="10.9" height="7.9"/><rect x="212.5" y="195.0" width="10.9" height="7.9"/><rect x="212.5" y="202.5" width="10.9" height="7.9"/><rect x="212.5" y="210.0" width="10.9" height="7.9"/><rect x="235.0" y="210.0" width="10.9" height="7.9"/><rect x="242.5" y="210.0" width="10.9" height="7.9"/><rect x="212.5" y="217.5" width="10.9" height="7.9"/><rect x="242.5" y="217.5" width="10.9" height="7.9"/><rect x="212.5" y="225.0" width="10.9" height="7.9"/><rect x="242.5" y="225.0" width="10.9" height="7.9"/><rect x="220.0" y="232.5" width="10.9" height="7.9"/><rect x="227.5" y="232.5" width="10.9" height="7.9"/><rect x="235.0" y="232.5" width="10.9" height="7.9"/><rect x="242.5" y="232.5" width="10.9" height="7.9"/><rect x="260.5" y="187.5" width="10.9" height="7.9"/><rect x="290.5" y="187.5" width="10.9" height="7.9"/><rect x="260.5" y="195.0" width="10.9" height="7.9"/><rect x="268.0" y="195.0" width="10.9" height="7.9"/><rect x="283.0" y="195.0" width="10.9" height="7.9"/><rect x="290.5" y="195.0" width="10.9" height="7.9"/><rect x="260.5" y="202.5" width="10.9" height="7.9"/><rect x="275.5" y="202.5" width="10.9" height="7.9"/><rect x="290.5" y="202.5" width="10.9" height="7.9"/><rect x="260.5" y="210.0" width="10.9" height="7.9"/><rect x="275.5" y="210.0" width="10.9" height="7.9"/><rect x="290.5" y="210.0" width="10.9" height="7.9"/><rect x="260.5" y="217.5" width="10.9" height="7.9"/><rect x="290.5" y="217.5" width="10.9" height="7.9"/><rect x="260.5" y="225.0" width="10.9" height="7.9"/><rect x="290.5" y="225.0" width="10.9" height="7.9"/><rect x="260.5" y="232.5" width="10.9" height="7.9"/><rect x="290.5" y="232.5" width="10.9" height="7.9"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" role="img" aria-label="GameManager">
+  <!-- GameManager's tab icon (scripts/make_icon.py): the header's pixel controller -->
+  <path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="#14194f"/>
+  <rect x="1" y="4" width="14" height="8" fill="#ff6b9d"/><rect x="3" y="6" width="1" height="4" fill="#14194f"/><rect x="2" y="7" width="3" height="2" fill="#14194f"/><rect x="11" y="6" width="2" height="2" fill="#14194f"/><rect x="12" y="8" width="2" height="2" fill="#14194f"/><rect x="5" y="12" width="2" height="2" fill="#ff6b9d"/><rect x="9" y="12" width="2" height="2" fill="#ff6b9d"/>
 </svg>

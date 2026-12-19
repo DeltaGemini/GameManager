@@ -8,7 +8,8 @@
   <div class="settings{% if picked %} picked{% endif %}">
     <nav aria-label="Settings sections" class="settings-nav">
       <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Theme, TV size, columns</span></a>
-      <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span></a>
+      <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, sync schedule</span></a>
+      <a class="system-item{% if section == 'notifications' %} active{% endif %}" href="/settings?i=notifications"{% if section == 'notifications' %} aria-current="page"{% endif %}>{{ icon('notify', 'sq-accent') }}<span class="system-name">Notifications</span><span class="tiny muted">ntfy alerts</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
       <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
       <a class="system-item{% if section == 'backup' %} active{% endif %}" href="/settings?i=backup"{% if section == 'backup' %} aria-current="page"{% endif %}>{{ icon('backup', 'sq-accent') }}<span class="system-name">Backup</span><span class="tiny muted">Save or restore everything</span></a>
@@ -44,16 +45,62 @@
         <div class="genrow"><span class="stack"><span class="strong">Network access</span><span class="small muted">Listens on the home network only. No port forwarding, no remote access, no login page.</span></span><span class="status st-ok">HOME NETWORK ONLY</span></div>
         {{ toggle('show_dlc', general.show_dlc, 'Show DLC and expansions', 'Listed on each game page and counted on covers.') }}
         {{ toggle('metadata_enabled', general.metadata_enabled, 'Fetch covers and details from IGDB', 'Needs the IGDB client ID and secret, entered under Metadata (IGDB).') }}
-        <label class="genrow"><span class="strong">Auto-sync</span>
+        <label class="genrow"><span class="stack"><span class="strong">Auto-sync</span><span class="small muted" role="status">{{ general.next }}</span></span>
           <select name="sync_hours">
-            {% for v, l in [(1, 'Every hour'), (6, 'Every 6 hours'), (24, 'Once a day'), (0, 'Off')] %}<option value="{{ v }}"{% if general.sync_hours == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
+            {% for v, l in [(24, 'Every night'), (6, 'Every 6 hours'), (1, 'Every hour'), (0, 'Off')] %}<option value="{{ v }}"{% if general.sync_hours == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
           </select>
         </label>
+        <label class="genrow"><span class="stack"><span class="strong">Nightly sync time</span><span class="small muted">When “Every night” is chosen. Pictures and details are fetched straight after.</span></span>
+          <input type="time" name="sync_time" value="{{ general.sync_time }}" required>
+        </label>
+        <label class="genrow"><span class="stack"><span class="strong">Time zone</span><span class="small muted">For the sync time and the times shown in GameManager. Blank uses the server's (now {{ general.zone }}).</span></span>
+          <input name="sync_tz" value="{{ general.sync_tz }}" list="gm-zones" maxlength="64" spellcheck="false" autocapitalize="off" placeholder="{{ general.zone }}">
+        </label>
+        <datalist id="gm-zones">{% for z in general.zones %}<option value="{{ z }}">{% endfor %}</datalist>
         <div class="genrow"><span class="strong">Subscription libraries</span><span class="muted small">Not imported. Only games you bought.</span></div>
         <div class="genrow"><span class="strong">Library data</span><span class="muted small">SQLite file in a Docker volume on the home server</span></div>
         <div class="note"><span aria-hidden="true">🔒</span><span>Keys and addresses entered in Settings are kept in an owner-only file in the server's data volume; values in the server's env file still work and are used when nothing is entered here. Either way they are never shown here, never stored in the library database and never committed to the code repository.</span></div>
         <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
       </form>
+      {% elif section == 'notifications' %}
+      <section class="panel detailcard" aria-labelledby="notify-h">
+        <h2 class="panel-title" id="notify-h">Notifications</h2>
+        <p class="muted small">GameManager can tell your phone through <a href="https://ntfy.sh" rel="noopener noreferrer">ntfy</a> when a sync fails, a login needs signing in again or a wishlist game gets cheap. Use your own ntfy server or the public one, and subscribe to the topic in the ntfy app.</p>
+        {% if test_result == 'ok' %}<p class="small txt-ok" role="status">Test message sent.</p>{% elif test_result == 'err' %}<p class="small txt-err" role="status">Not sent; see the message above.</p>{% endif %}
+        <form method="post" action="/settings/notifications/server" class="form connector-form" autocomplete="off">
+          <h3>ntfy server</h3>
+          <div class="credtable">
+            {% for c in notify.creds %}
+            <div class="credrow credrow-edit">
+              <div class="credrow-top">
+                <span class="stack"><span class="strong small">{{ c.label }}{% if c.optional %} <span class="muted">(optional)</span>{% endif %}</span><span class="mono tiny muted">{{ c.env }}</span></span>
+                <span class="tiny strong st-text-{{ c.cls }}">{{ c.state }}{% if c.source == 'settings' %} · SAVED HERE{% elif c.source == 'env' %} · FROM ENV FILE{% endif %}</span>
+              </div>
+              {% if notify.can_store %}
+              <label class="field"><span class="sr-only">New {{ c.label }}</span>
+                <input name="{{ c.env }}" maxlength="2048" spellcheck="false" autocapitalize="off" {% if c.kind == 'url' %}type="text" inputmode="url" autocomplete="off"{% else %}type="password" autocomplete="new-password"{% endif %} placeholder="{% if c.source %}Blank keeps the current value{% else %}Not set yet: type it here{% endif %}">
+              </label>
+              <span class="tiny muted">{{ c.hint }}</span>
+              {% if c.source == 'settings' %}<label class="check-row small"><input type="checkbox" name="clear_{{ c.env }}" value="1"> Clear the value saved here (use the env file's value, if any)</label>{% endif %}
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          <div class="actions">
+            {% if notify.can_store %}<button class="btn btn-primary btn-small" type="submit" name="action" value="test">Save and send test</button>
+            <button class="btn btn-secondary btn-small" type="submit" name="action" value="save">Save</button>{% else %}<button class="btn btn-primary btn-small" type="submit" name="action" value="test">Send test</button>{% endif %}
+          </div>
+          <p class="small muted">Kept like the other keys: in an owner-only file in the server's data volume, never shown again. The topic is treated as a secret too, because on a public server anyone who knows it can read the messages.</p>
+        </form>
+        <form method="post" action="/settings/notifications">
+          <h3>What to send</h3>
+          {% for key, label, hint, on in notify.kinds %}
+          {{ toggle('kind_' ~ key, on, label, hint) }}
+          {% endfor %}
+          <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
+        </form>
+        <div class="genrow"><span class="strong">Last test</span><span class="muted small">{% if notify.state.status == 'ok' %}Worked.{% elif notify.state.status == 'error' %}{{ notify.state.message }}{% else %}Not tried yet.{% endif %}</span></div>
+      </section>
       {% elif section == 'art' %}
       <section class="panel detailcard" aria-labelledby="art-h">
         <h2 class="panel-title" id="art-h">Art and details</h2>
@@ -95,7 +142,7 @@
           </form>
         </div>
         <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ art.pictures }} pictures, {{ art.size_mb }} MB</span></div>
-        <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if art.running %}Running now. {{ art.state.message or '' }}{% elif art.state.status == 'running' %}Cut short when GameManager was stopped. It carries on by itself shortly after GameManager starts.{% elif art.state.status == 'interrupted' %}Stopped part way. {{ art.state.message or '' }}{% elif art.state.last_sync_at %}{{ art.state.last_sync_at }} UTC. {{ art.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
+        <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if art.running %}Running now. {{ art.state.message or '' }}{% elif art.state.status == 'running' %}Cut short when GameManager was stopped. It carries on by itself shortly after GameManager starts.{% elif art.state.status == 'interrupted' %}Stopped part way. {{ art.state.message or '' }}{% elif art.state.last_sync_at %}{{ art.state.last_sync_at | when }}. {{ art.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
         {% if art.pending %}<div class="genrow"><span class="strong">Waiting</span><span class="muted small">{{ art.pending }} games. Pictures already saved are kept, even over a restart. Steam allows about 200 look-ups every 5 minutes, so a big library takes a while.</span></div>{% endif %}
         <div class="actions">
           <form method="post" action="/settings/art/run"><button class="btn btn-secondary" type="submit">Fetch now</button></form>
@@ -152,7 +199,7 @@
           </form>
         </div>
         <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ price.kept }} price look-ups</span></div>
-        <div class="genrow"><span class="strong">Wishlist prices</span><span class="muted small">{% if price.running %}Checking now. {{ price.state.message or '' }}{% elif price.state.last_sync_at %}Last checked {{ price.state.last_sync_at }} UTC. {{ price.state.message or '' }}{% else %}Not checked yet.{% endif %}</span></div>
+        <div class="genrow"><span class="strong">Wishlist prices</span><span class="muted small">{% if price.running %}Checking now. {{ price.state.message or '' }}{% elif price.state.last_sync_at %}Last checked {{ price.state.last_sync_at | when }}. {{ price.state.message or '' }}{% else %}Not checked yet.{% endif %}</span></div>
         <div class="actions">
           <form method="post" action="/prices/wishlist"><input type="hidden" name="back" value="/settings?i=prices"><button class="btn btn-secondary" type="submit"{% if price.running %} disabled{% endif %}>Check all wishlist prices</button></form>
           <form method="post" action="/settings/prices/clear"><button class="btn btn-secondary" type="submit">Forget kept prices</button></form>
@@ -198,6 +245,7 @@
       <div class="panel detailcard">
         <div class="settings-head">{{ src_icon(sel.key) }}<h2>{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></div>
         <p>{{ sel.method }}</p>
+        {% if not sel.planned and not sel.manual %}<p class="small muted">Last synced: {% if sel.state.last_sync_at %}{{ sel.state.last_sync_at | when }}{% else %}never{% endif %}</p>{% endif %}
         <div>
           <h3>Connection</h3>
           {% if sel.editable %}

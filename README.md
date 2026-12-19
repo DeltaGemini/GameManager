@@ -46,7 +46,11 @@ to each store page and to the matching RetroManager entry, and answers
   the IGDB client ID and secret, then **Save and test**. Values are shown only
   as SET (saved here, or from the env file), MISSING or EXPIRED OR REJECTED,
   never their values. Per-integration switches for enabled, wishlist and DLC;
-  general switches for showing DLC, IGDB metadata and the auto-sync schedule.
+  general switches for showing DLC, IGDB metadata and the auto-sync schedule
+  (every night at a time you choose, by default 03:00, or every 1 or 6 hours).
+- **Notifications** through [ntfy](https://ntfy.sh): an alert when a sync fails,
+  a store login expires or a key is rejected (and when it works again), and
+  when a wishlist game drops below your price. See below.
   On a phone, Settings shows its list of sections first (Appearance, General,
   each integration) and then just the one you pick, with "All settings" to go
   back.
@@ -480,6 +484,23 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
   does up to 300 games and a big library is finished over a few runs.
 - Downloads only go to internet addresses: an address that points at the home
   network (or redirects there) is refused.
+
+### Notifications (ntfy)
+
+GameManager sends alerts the same way the Ops hub does: a plain POST to your
+ntfy server's topic. In **Settings › Notifications** enter the server address
+(your own, or `https://ntfy.sh`), the topic, an access token if the server
+needs one, and optionally GameManager's own address so tapping an alert opens
+the right page; then press **Save and send test**. The values can also come from
+the env file (`NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`, `GM_URL`). Like other keys
+they are kept in the owner-only settings file and never shown again; the topic
+is treated as secret too.
+
+Alerts are sent only when something changes, so an hourly schedule doesn't
+repeat them: a login that needs signing in again (high priority), a sync that
+starts failing, the same integration working again, and wishlist price drops.
+A summary after every scheduled sync can be switched on too. Each kind has its
+own switch.
 
 ### IGDB metadata
 

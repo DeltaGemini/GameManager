@@ -8,6 +8,7 @@
     <form method="post" action="/sync/all"><button class="btn btn-primary" type="submit">Sync all now</button></form>
   </div>
   <p class="page-intro">Importers run on the home server on a schedule, so the library is there even when the gaming PC is off.</p>
+  <p class="small muted" role="status">{{ schedule }} <a class="linkbtn" href="/settings?i=general">Change</a>{% if not notify_on %} · <a class="linkbtn" href="/settings?i=notifications">Get alerts on your phone</a>{% endif %}</p>
   <div class="cards">
     {% for c in cards + [meta] %}
     <div class="panel card">
@@ -16,7 +17,7 @@
         <span class="status st-{{ c.status_cls }}">{{ c.status }}</span>
       </div>
       <div class="small">{{ c.method }}</div>
-      <div class="small muted metarow">{% if c.count is not none %}<span>{{ c.count }} game{{ "" if c.count == 1 else "s" }}</span>{% endif %}<span>Last sync: {{ c.state.last_sync_at or 'never' }}{% if c.state.last_sync_at %} UTC{% endif %}</span></div>
+      <div class="small muted metarow">{% if c.count is not none %}<span>{{ c.count }} game{{ "" if c.count == 1 else "s" }}</span>{% endif %}<span>Last synced: {% if c.state.last_sync_at %}{{ c.state.last_sync_at | when }}{% else %}never{% endif %}</span></div>
       {% if c.state.message and c.status_cls in ('err', 'ok') and not c.planned %}<div class="small {% if c.status_cls == 'err' %}txt-err{% else %}muted{% endif %}">{{ c.state.message }}</div>{% endif %}
       <div class="actions">
         {% if not c.planned and c.configured and c.status != 'OFF' %}

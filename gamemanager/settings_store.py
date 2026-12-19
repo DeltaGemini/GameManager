@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .db import Database
 
 DEFAULTS: dict[str, Any] = {
     "show_dlc": True,
-    "sync_hours": 6,
+    "sync_hours": 24,  # 24 = every night at sync_time; 1 or 6 = every so many hours; 0 = off
+    "sync_time": "03:00",  # in sync_tz
+    "sync_tz": "",  # empty: the TZ environment variable, else UTC
     "metadata_enabled": False,
     # Pictures and details from the stores, kept in the data volume.
     "art_enabled": True,
@@ -58,3 +62,22 @@ class Settings:
         cur = self.integration(source, extras)
         cur.update({k: bool(v) for k, v in opts.items() if k in cur})
         self.set(f"integration.{source}", cur)
+
+
+def valid_zone(name: str) -> bool:
+    if not name or len(name) > 64 or name.startswith("/") or ".." in name:
+        return False
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return True
+
+
+def schedule_zone(settings: Settings) -> ZoneInfo:
+    """The time zone the nightly sync time is in: the one chosen in Settings,
+    else the container's TZ variable, else UTC."""
+    for name in (str(settings.get("sync_tz") or ""), os.environ.get("TZ", "")):
+        if valid_zone(name):
+            return ZoneInfo(name)
+    return ZoneInfo("UTC")

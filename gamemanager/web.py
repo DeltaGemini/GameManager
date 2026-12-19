@@ -6,8 +6,10 @@ import logging
 import re
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
+from zoneinfo import available_timezones
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -34,11 +36,16 @@ from .matching import loose_key, strict_key
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .metadata.igdb import to_metadata
 from .netguard import HomeNetworkMiddleware
+from .notify import CREDENTIALS as NTFY_CREDENTIALS
+from .notify import KINDS as NTFY_KINDS
+from .notify import KINDS_SETTING as NTFY_KINDS_SETTING
+from .notify import NOTIFY_KEY, NotifyError
 from .prices.regions import REGIONS
 from .prices.service import HOURS as PRICE_HOURS
 from .prices.service import PRICES_KEY
 from .prices.service import STORES as PRICE_STORES
 from .prices.sources import ITAD_KEY, SourceError
+from .settings_store import schedule_zone, valid_zone
 from .sync import ART_KEY, META_KEY, SyncService, unexpected
 
 HERE = Path(__file__).parent
@@ -70,7 +77,7 @@ PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
 log = logging.getLogger("gamemanager.web")
 
-PAGE_SECTIONS = ("appearance", "general", "art", "prices", "backup")
+PAGE_SECTIONS = ("appearance", "general", "notifications", "art", "prices", "backup")
 ITAD_CREDENTIAL = Credential(
     "API key",
     ITAD_KEY,
@@ -171,6 +178,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     templates = Jinja2Templates(directory=HERE / "templates")
     # Store icons, for every template including fragments drawn on their own
     templates.env.globals.update(store_icon=store_icon, shop_icon=shop_icon, icon_href=ICON_SPRITE)
+    templates.env.filters["when"] = lambda value: when(value, schedule_zone(settings))
     app.state.service = service
 
     # ----------------------------------------------------------- helpers
@@ -853,6 +861,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             cards=cards,
             meta=integration_view(META_KEY),
             manual_sources=[source_info(s) for s in MANUAL_SOURCES],
+            schedule=schedule_text(),
+            notify_on=service.notifier.configured,
         )
 
     @app.post("/sync/all")
@@ -908,8 +918,15 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             general={
                 "show_dlc": bool(settings.get("show_dlc")),
                 "sync_hours": int(settings.get("sync_hours") or 0),
+                "sync_time": str(settings.get("sync_time")),
+                "sync_tz": str(settings.get("sync_tz") or ""),
+                "zone": schedule_zone(settings).key,
+                "zones": sorted(available_timezones()) if i == "general" else [],
+                "next": schedule_text(),
+                "scheduler": cfg.scheduler_enabled,
                 "metadata_enabled": bool(settings.get("metadata_enabled")),
             },
+            notify=notify_view() if i == "notifications" else None,
             art=art_view() if i == "art" else None,
             price=price_settings_view() if i == "prices" else None,
             backup=backups.summary() if i == "backup" else None,
@@ -1316,16 +1333,157 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     @app.post("/settings/general")
     def save_general(
         show_dlc: str = Form(""),
-        sync_hours: int = Form(6),
+        sync_hours: int = Form(24),
+        sync_time: str = Form(""),
+        sync_tz: str = Form(""),
         metadata_enabled: str = Form(""),
         i: str = Form("general"),
     ):
         settings.set("show_dlc", bool(show_dlc))
-        settings.set("sync_hours", sync_hours if sync_hours in (0, 1, 6, 24) else 6)
+        settings.set("sync_hours", sync_hours if sync_hours in (0, 1, 6, 24) else 24)
+        msg = "Saved."
+        if sync_time:
+            if re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", sync_time):
+                settings.set("sync_time", sync_time)
+            else:
+                msg = "Saved, but the sync time wasn't a time (like 03:00), so it was kept as it was."
+        tz = sync_tz.strip()
+        if not tz or valid_zone(tz):
+            settings.set("sync_tz", tz)
+        else:
+            msg = "Saved, but that time zone isn't known (use a name like Europe/London), so it was kept as it was."
         settings.set("metadata_enabled", bool(metadata_enabled))
-        return redirect("/settings", "Saved.", i=i if i in SETTINGS_KEYS else "general")
+        return redirect("/settings", msg, i=i if i in SETTINGS_KEYS else "general")
+
+    # ------------------------------------------------------- notifications
+    def schedule_text() -> str:
+        hours = int(settings.get("sync_hours") or 0)
+        if hours <= 0:
+            return "Automatic sync is off."
+        if not cfg.scheduler_enabled:
+            return "Automatic sync is switched off on the server (GM_SCHEDULER=off)."
+        nxt = service.next_sync()
+        if nxt is None:
+            return ""
+        tz = schedule_zone(settings)
+        local = nxt.astimezone(tz)
+        if nxt <= datetime.now(UTC) + timedelta(minutes=1):
+            return "Next automatic sync: within a minute."
+        return f"Next automatic sync: {local:%a %d %b %H:%M} ({tz.key})."
+
+    def notify_view() -> dict:
+        creds = []
+        for c in NTFY_CREDENTIALS:
+            where = cfg.source(c.env)
+            creds.append(
+                {
+                    "label": c.label,
+                    "env": c.env,
+                    "hint": c.hint,
+                    "kind": c.kind,
+                    "optional": c.optional,
+                    "source": where,
+                    "state": "SET" if where else ("NOT SET" if c.optional else "MISSING"),
+                    "cls": "ok" if where else ("off" if c.optional else "warn"),
+                }
+            )
+        chosen = settings.get(NTFY_KINDS_SETTING) or {}
+        return {
+            "creds": creds,
+            "configured": service.notifier.configured,
+            "kinds": [(k, label, hint, bool(chosen.get(k, on))) for k, label, hint, on in NTFY_KINDS],
+            "state": service.state(NOTIFY_KEY),
+            "can_store": cfg.can_store,
+        }
+
+    @app.post("/settings/notifications")
+    async def save_notifications(request: Request):
+        form = await request.form()
+        settings.set(NTFY_KINDS_SETTING, {k: bool(form.get(f"kind_{k}")) for k, _, _, _ in NTFY_KINDS})
+        return redirect("/settings", "Saved.", i="notifications")
+
+    @app.post("/settings/notifications/server")
+    async def save_ntfy(request: Request):
+        """The ntfy server, topic and token: saved like the other keys, never shown again."""
+        form = await request.form()
+        changes: dict[str, str | None] = {}
+        if cfg.can_store:
+            for c in NTFY_CREDENTIALS:
+                raw = form.get(c.env)
+                value = raw.strip() if isinstance(raw, str) else ""
+                if value:
+                    problem = check_value(c, value)
+                    if problem:
+                        return redirect("/settings", f"Not saved: {problem}", i="notifications", test="err")
+                    changes[c.env] = value
+                elif form.get(f"clear_{c.env}"):
+                    changes[c.env] = None
+            if changes:
+                cfg.save_values(changes)
+        msg = "Saved." if changes else ""
+        if form.get("action") == "test":
+            if not service.notifier.configured:
+                return redirect(
+                    "/settings",
+                    f"{msg} Enter the server address and topic to test.".strip(),
+                    i="notifications",
+                )
+            try:
+                service.notifier.send_now(
+                    "GameManager test",
+                    "Notifications from GameManager work. You'll hear about failed syncs, "
+                    "logins that need signing in again and wishlist price drops.",
+                    tags=["video_game"],
+                    click=service.link("/settings?i=notifications"),
+                )
+            except NotifyError as exc:
+                service.mark(NOTIFY_KEY, "error", str(exc))
+                return redirect("/settings", f"{msg} {exc}".strip(), i="notifications", test="err")
+            except Exception as exc:
+                log.exception("Sending the test notification failed")
+                service.mark(NOTIFY_KEY, "error", unexpected(exc))
+                return redirect(
+                    "/settings", f"{msg} {unexpected(exc)}".strip(), i="notifications", test="err"
+                )
+            service.mark(NOTIFY_KEY, "ok", "Test message sent.")
+            return redirect(
+                "/settings",
+                f"{msg} Test message sent. Check the ntfy app.".strip(),
+                i="notifications",
+                test="ok",
+            )
+        if not cfg.can_store:
+            return redirect(
+                "/settings", "GameManager has no data folder to keep settings in.", i="notifications"
+            )
+        return redirect(
+            "/settings", msg or "Nothing changed. Type a new value, or tick Clear.", i="notifications"
+        )
 
     return app
+
+
+def when(value: str | None, tz) -> str:
+    """A time GameManager stored (UTC, "YYYY-MM-DD HH:MM:SS") in the schedule's
+    time zone, with how long ago: "Sat 19 Dec 20:05 (3 hours ago)"."""
+    if not value:
+        return ""
+    try:
+        at = datetime.fromisoformat(str(value).replace(" ", "T"))
+    except ValueError:
+        return str(value)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    secs = int((datetime.now(UTC) - at).total_seconds())
+    if secs < 90:
+        ago = "just now"
+    elif secs < 5400:
+        ago = f"{secs // 60} minutes ago"
+    elif secs < 172800:
+        ago = f"{round(secs / 3600)} hours ago"
+    else:
+        ago = f"{secs // 86400} days ago"
+    return f"{at.astimezone(tz):%a %d %b %H:%M} ({ago})"
 
 
 def _safe_back(back: str, fallback: str = "/sync") -> str:

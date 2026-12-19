@@ -7,7 +7,7 @@
   <p class="page-intro">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Keys, IDs and addresses are entered here and only ever shown as set, missing or rejected, never their values.</p>
   <div class="settings{% if picked %} picked{% endif %}">
     <nav aria-label="Settings sections" class="settings-nav">
-      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Colour theme, TV size</span></a>
+      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Theme, TV size, columns</span></a>
       <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
       <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
@@ -31,6 +31,10 @@
         <h3 id="screen-h">Screen size</h3>
         <p class="muted small">TV draws everything larger, with more room around it, for reading from the sofa. Automatic turns it on in a TV's own browser. Also remembered in this browser only.</p>
         <div class="rm-set-themes rm-set-screens" role="radiogroup" aria-labelledby="screen-h" data-screen-picker></div>
+        <h3 id="columns-h">Library columns</h3>
+        <p class="muted small">On a computer, drag the line between two Library columns to make one wider, or double-click it to go back to the usual width. Remembered in this browser only.</p>
+        <div class="genrow"><span class="stack"><span class="strong">Sources column</span><span class="small muted">Hide it to give the games more room. The Library's Games heading has the same button.</span></span><button class="btn btn-secondary btn-small" type="button" data-columns-sources hidden>Hide</button></div>
+        <div class="genrow"><span class="stack"><span class="strong">Column widths</span><span class="small muted" data-columns-note role="status">Put every column back to its usual width and show Sources again.</span></span><button class="btn btn-secondary btn-small" type="button" data-columns-reset hidden>Reset columns</button></div>
       </section>
       {% elif section == 'general' %}
       <form class="panel detailcard" method="post" action="/settings/general">

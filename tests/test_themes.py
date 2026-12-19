@@ -82,10 +82,12 @@ const store = JSON.parse(process.argv[3]);
 const events = [];
 const attrs = {};
 const document = { documentElement: { dataset: new Proxy(attrs, {
-  deleteProperty(t, k) { delete t[k]; return true; } }) } };
+  deleteProperty(t, k) { delete t[k]; return true; } }),
+  style: { setProperty() {}, removeProperty() {} } } };
 const localStorage = {
   getItem: k => (k in store ? store[k] : null),
   setItem: (k, v) => { store[k] = String(v); },
+  removeItem: k => { delete store[k]; },
 };
 const window = { dispatchEvent: e => events.push(e.type) };
 class Event { constructor(type) { this.type = type; } }

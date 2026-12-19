@@ -82,3 +82,50 @@
     apply(current());
     window.GMScreen = { SCREENS, STORE, current, set, looksLikeTv };
 })();
+
+// Library columns: the widths the Sources and game-details columns were
+// dragged to, and whether Sources is hidden. Remembered in this browser as
+// gamemanager.columns, and put on <html> here, before anything is drawn, as
+// --gm-col-sources / --gm-detail-w and data-sources="hidden", which
+// static/app.css's Library grid reads. The drag handles are in static/app.js.
+(function () {
+    const STORE = 'gamemanager.columns';
+    const LIMITS = { sources: [180, 560], detail: [320, 1600] };
+
+    const clamp = (key, px) => Math.round(Math.min(LIMITS[key][1], Math.max(LIMITS[key][0], px)));
+    const current = () => {
+        let v = {};
+        try { v = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) {}
+        const out = { hideSources: v.hideSources === true };
+        ['sources', 'detail'].forEach(k => { if (typeof v[k] === 'number' && isFinite(v[k])) out[k] = clamp(k, v[k]); });
+        return out;
+    };
+    const apply = (cols) => {
+        const root = document.documentElement;
+        if (cols.sources) root.style.setProperty('--gm-col-sources', cols.sources + 'px');
+        else root.style.removeProperty('--gm-col-sources');
+        // A whole grid track, so that without one the page's own default applies
+        if (cols.detail) root.style.setProperty('--gm-detail-w', 'minmax(280px, ' + cols.detail + 'px)');
+        else root.style.removeProperty('--gm-detail-w');
+        if (cols.hideSources) root.dataset.sources = 'hidden'; else delete root.dataset.sources;
+    };
+    const save = (cols) => {
+        try {
+            if (cols.sources || cols.detail || cols.hideSources) localStorage.setItem(STORE, JSON.stringify(cols));
+            else localStorage.removeItem(STORE);
+        } catch (e) {}
+    };
+    // Change some of the settings: a width of null goes back to the default
+    const set = (changes, keep) => {
+        const cols = Object.assign(current(), changes);
+        ['sources', 'detail'].forEach(k => { if (cols[k]) cols[k] = clamp(k, cols[k]); else delete cols[k]; });
+        apply(cols);
+        if (keep !== false) save(cols);
+        window.dispatchEvent(new Event('gamemanager:columns'));
+        return cols;
+    };
+    const reset = () => set({ sources: null, detail: null, hideSources: false });
+
+    apply(current());
+    window.GMColumns = { STORE, LIMITS, current, set, reset, clamp };
+})();

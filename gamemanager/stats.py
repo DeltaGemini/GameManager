@@ -69,4 +69,8 @@ def library_stats(games: list[Game], dlc_owned: int = 0, pending_pairs: int = 0)
             {**dict(PLAY_STATUSES), "none": "Not set"},
         ),
         "known_year": total - decades.get("Unknown", 0),
+        "minutes": sum(g.playtime for g in owned),
+        "tracked": sum(1 for g in owned if g.playtime_known),
+        "unplayed": sum(1 for g in owned if g.unplayed),
+        "most_played": sorted((g for g in owned if g.playtime), key=lambda g: -g.playtime)[:10],
     }

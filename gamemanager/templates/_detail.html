@@ -30,6 +30,7 @@
         <dl class="gd-facts">
           <dt>Status</dt><dd class="strong {% if g.owned %}txt-ok{% else %}txt-accent{% endif %}">{% if g.owned %}Owned {% if g.owned_sources|length > 1 %}{{ g.owned_sources|length }} times{% else %}once{% endif %}{% else %}Wishlist{% endif %}</dd>
           {% if g.play_status %}<dt>Playing</dt><dd>{{ (play_statuses|selectattr(0, 'equalto', g.play_status)|first)[1] }}</dd>{% endif %}
+          {% if g.playtime_known %}<dt>Time played</dt><dd>{{ g.playtime|hours }}{% if g.last_played %}<span class="gd-note"> · last {{ g.last_played|when }}</span>{% endif %}</dd>{% endif %}
           <dt>Released</dt><dd>{{ g.year or 'Unknown' }}</dd>
           <dt>Developer</dt><dd>{{ g.developer or 'Unknown' }}</dd>
           {% if g.genre %}<dt>Genre</dt><dd>{{ g.genre }}</dd>{% endif %}

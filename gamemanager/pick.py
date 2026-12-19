@@ -61,6 +61,8 @@ def matches(g: Game, f: Filters) -> bool:
         return False
     if f.status == "none" and g.play_status:
         return False
+    if f.status == "unplayed" and not g.unplayed:
+        return False
     if f.status in PLAY_STATUS_KEYS and g.play_status != f.status:
         return False
     return not (f.col is not None and f.col not in g.collections)

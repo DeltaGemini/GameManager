@@ -27,6 +27,8 @@
     <div class="panel stat-tile"><span class="stat-big">{{ s.multi_pct }}%</span><span class="small muted">owned on 2+ stores ({{ s.multi }} games, {{ s.extra }} extra copies)</span></div>
     <div class="panel stat-tile"><span class="stat-big">{{ s.wishlist }}</span><span class="small muted">on wishlists</span></div>
     <div class="panel stat-tile"><span class="stat-big">{{ s.dlc }}</span><span class="small muted">DLC and expansions owned</span></div>
+    {% if s.tracked %}<div class="panel stat-tile"><span class="stat-big">{{ s.minutes|hours }}</span><span class="small muted">played on Steam and PlayStation</span></div>
+    <a class="panel stat-tile" href="/?status=unplayed"><span class="stat-big">{{ s.unplayed }}</span><span class="small muted">of {{ s.tracked }} tracked games never played</span></a>{% endif %}
     <a class="panel stat-tile" href="/duplicates"><span class="stat-big">{{ s.pending_pairs }}</span><span class="small muted">possible duplicates to review</span></a>
   </div>
   <div class="stat-grid">
@@ -41,6 +43,9 @@
     <section class="panel" aria-labelledby="st-dup"><h2 class="panel-title" id="st-dup">Owned more than once</h2>
       {% if s.most_copies %}<ul class="plain-list">{% for g in s.most_copies %}<li class="genrow"><a href="/game/{{ g.id }}">{{ g.title }}</a><span class="muted small">{{ g.owned_sources|length }} copies: {% for x in g.owned_sources %}{{ src(x).label }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ul>
       {% else %}<p class="small muted">No game is owned on more than one store.</p>{% endif %}</section>
+    {% if s.most_played %}<section class="panel" aria-labelledby="st-time"><h2 class="panel-title" id="st-time">Most played</h2>
+      <ul class="plain-list">{% for g in s.most_played %}<li class="genrow"><a href="/game/{{ g.id }}">{{ g.title }}</a><span class="muted small">{{ g.playtime|hours }}</span></li>{% endfor %}</ul>
+      <p class="tiny muted">Time played comes from Steam and PlayStation; the other stores don't share it.</p></section>{% endif %}
     <section class="panel" aria-labelledby="st-wish"><h2 class="panel-title" id="st-wish">Wishlists by store</h2>{{ bars(s.wish_stores, 'Store', icons=True) }}</section>
   </div>
 </section>

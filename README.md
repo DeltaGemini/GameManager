@@ -59,6 +59,10 @@ to each store page and to the matching RetroManager entry, and answers
   more than one store and the extra copies, and counts by store, system,
   release decade and year, playing status and collection; each chart is also a
   plain table for screen readers.
+- **Time played** from Steam (owned games list) and PlayStation (the
+  PlayStation app's game list, PS4 and PS5 versions added together): shown on
+  each game, in the list, sorted by **Most played**, filtered by **Never
+  played**, and totalled on Stats. Other stores don't share it.
 - **Notifications** through [ntfy](https://ntfy.sh): an alert when a sync fails,
   a store login expires or a key is rejected (and when it works again), and
   when a wishlist game drops below your price. See below.

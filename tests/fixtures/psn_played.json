@@ -1,0 +1,11 @@
+{
+  "titles": [
+    {"titleId": "PPSA00001_00", "name": "Hollow Lantern", "category": "ps5_native_game", "playCount": 12, "concept": {"id": 10000001}, "playDuration": "PT10H30M", "lastPlayedDateTime": "2026-12-01T19:05:00.00Z"},
+    {"titleId": "CUSA00001_00", "name": "Hollow Lantern", "category": "ps4_game", "playCount": 3, "concept": {"id": 10000001}, "playDuration": "PT1H45M30S", "lastPlayedDateTime": "2025-03-02T10:00:00.00Z"},
+    {"titleId": "CUSA00004_00", "name": "Ember Rally", "category": "ps4_game", "playCount": 1, "concept": {"id": 10000004}, "playDuration": "PT20M", "lastPlayedDateTime": "2024-06-01T08:00:00.00Z"},
+    {"titleId": "CUSA00009_00", "name": "Velvet Orbit", "category": "ps4_game", "playCount": 1, "playDuration": "PT2H", "lastPlayedDateTime": "2024-01-01T08:00:00.00Z"},
+    {"titleId": "PPSA00003_00", "name": "Pocket Comet", "category": "ps5_native_game", "playCount": 1, "concept": {"id": 10000003}, "playDuration": "PT5H", "lastPlayedDateTime": "2024-01-01T08:00:00.00Z"}
+  ],
+  "nextOffset": null,
+  "totalItemCount": 5
+}

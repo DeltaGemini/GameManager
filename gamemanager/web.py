@@ -31,7 +31,7 @@ from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, extra_defaults, source_
 from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
-from .library import MANUAL_PREFIX, PLAY_STATUS_KEYS, PLAY_STATUSES, Game
+from .library import MANUAL_PREFIX, PLAY_STATUS_KEYS, PLAY_STATUSES, Game, hours
 from .matching import loose_key, strict_key
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .metadata.igdb import to_metadata
@@ -180,6 +180,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     # Store icons, for every template including fragments drawn on their own
     templates.env.globals.update(store_icon=store_icon, shop_icon=shop_icon, icon_href=ICON_SPRITE)
     templates.env.filters["when"] = lambda value: when(value, schedule_zone(settings))
+    templates.env.filters["hours"] = hours
     app.state.service = service
 
     # ----------------------------------------------------------- helpers
@@ -539,7 +540,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     ) -> HTMLResponse:
         src = src or []
         view = view if view in VIEWS else "list"
-        status = status if status in PLAY_STATUS_KEYS or status == "none" else ""
+        status = status if status in PLAY_STATUS_KEYS or status in ("none", "unplayed") else ""
         cols = lib.collections()
         if col is not None and not any(c["id"] == col for c in cols):
             col = None
@@ -831,7 +832,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             src=src if src in dict(opts["sources"]) else "",
             system=system if system in opts["systems"] else "",
             genre=genre if genre in opts["genres"] else "",
-            status=status if status in (pick.OPEN, "", "none", *PLAY_STATUS_KEYS) else pick.OPEN,
+            status=status if status in (pick.OPEN, "", "none", "unplayed", *PLAY_STATUS_KEYS) else pick.OPEN,
             col=int(col) if col.isdigit() and any(c["id"] == int(col) for c in cols) else None,
         )
         chosen, pool = (
@@ -851,7 +852,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             f=f,
             opts=opts,
             cols=cols,
-            statuses=[(pick.OPEN, "Not finished"), ("", "Any"), *PLAY_STATUSES, ("none", "Not set")],
+            statuses=[
+                (pick.OPEN, "Not finished"),
+                ("", "Any"),
+                *PLAY_STATUSES,
+                ("none", "Not set"),
+                ("unplayed", "Never played"),
+            ],
             chosen=chosen,
             tile=tile(chosen, lib.dlc_counts(), bool(settings.get("show_dlc")), f"/game/{chosen.id}")
             if chosen

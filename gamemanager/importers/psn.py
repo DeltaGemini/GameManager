@@ -20,10 +20,12 @@ sync stops with a plain message until GameManager is updated.
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+from ..matching import strict_key
 from .base import ImportedItem, ImporterError, ImportOptions
 from .login import LoginImporter
 
@@ -33,6 +35,10 @@ TOKEN_URL = f"{AUTH_BASE}/token"  # noqa: S105 - a URL, not a secret
 SIGN_IN_URL = "https://www.playstation.com/"
 NPSSO_URL = "https://ca.account.sony.com/api/v1/ssocookie"
 GRAPHQL_URL = "https://web.np.playstation.com/api/graphql/v1/op"
+# Played games with time played (the PlayStation app's "game list"), paged.
+PLAYED_URL = "https://m.np.playstation.com/api/gamelist/v2/users/me/titles"
+PLAYED_PAGE = 200
+PLAYED_MAX_PAGES = 25
 # The PlayStation app's public client, as psn-api and psnawp use it.
 APP_CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891"  # personal-data: allow (Sony's public app client id)
 APP_BASIC_AUTH = "MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A="  # noqa: S105  # personal-data: allow (public app client)
@@ -219,6 +225,32 @@ class PSNImporter(LoginImporter):
             raise ImporterError(CHANGED)
         return found
 
+    def played(self, token: str) -> list[dict[str, Any]]:
+        """Every PS4 and PS5 game played on the account, with time played. Raises
+        ImporterError if PlayStation won't give it."""
+        out: list[dict[str, Any]] = []
+        offset = 0
+        for _ in range(PLAYED_MAX_PAGES):
+            resp = self.request(
+                "GET",
+                PLAYED_URL,
+                "time played",
+                params={"limit": PLAYED_PAGE, "offset": offset, "categories": "ps4_game,ps5_native_game"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            if resp.status_code >= 400:
+                raise ImporterError(f"PlayStation answered HTTP {resp.status_code} for time played.")
+            body = self.json_of(resp, "time played")
+            titles = body.get("titles") if isinstance(body, dict) else None
+            if not isinstance(titles, list):
+                raise ImporterError("PlayStation's time-played list has changed.")
+            out.extend(t for t in titles if isinstance(t, dict))
+            nxt = body.get("nextOffset")
+            if not isinstance(nxt, int) or nxt <= offset or not titles:
+                break
+            offset = nxt
+        return out
+
     def purchased(self, token: str) -> list[dict[str, Any]]:
         games: list[dict[str, Any]] = []
         start = 0
@@ -267,11 +299,65 @@ class PSNImporter(LoginImporter):
         for ext, item in by_id.items():
             if platforms.get(ext):
                 item.platform = ", ".join(sorted(platforms[ext], reverse=True))
+        title_ids = {str(g.get("titleId")): str(g.get("conceptId") or "") for g in raw if g.get("titleId")}
+        try:
+            self._add_playtime(by_id, self.played(token), title_ids)
+        except ImporterError as exc:
+            self.warnings.append(f"Time played skipped: {exc}")
         if skipped:
             self.warnings.append(f"{skipped} PS Plus games were left out.")
         return list(by_id.values())
+
+    @staticmethod
+    def _add_playtime(by_id: dict[str, ImportedItem], played: list[dict], title_ids: dict[str, str]) -> None:
+        """Add time played to the bought games, matched by concept id, then title id,
+        then name. The PS4 and PS5 versions of a game are added together."""
+        by_name = {strict_key(i.title): i for i in by_id.values()}
+        totals: dict[str, int] = {}
+        last: dict[str, str] = {}
+        for t in played:
+            concept = t.get("concept") if isinstance(t.get("concept"), dict) else {}
+            ext = str(concept.get("id") or "") or title_ids.get(str(t.get("titleId")), "")
+            item = by_id.get(ext) if ext else None
+            if item is None:
+                item = by_name.get(strict_key(str(t.get("name") or "")))
+            if item is None:
+                continue
+            key = item.external_id
+            totals[key] = totals.get(key, 0) + duration_minutes(t.get("playDuration"))
+            when = iso_utc(t.get("lastPlayedDateTime"))
+            if when and when > last.get(key, ""):
+                last[key] = when
+        for item in by_id.values():
+            item.playtime_minutes = totals.get(item.external_id, 0)
+            item.last_played = last.get(item.external_id)
 
     def test(self) -> str:
         token = self.access_token()
         page = self._page(token, 0)
         return f"Connection works. PlayStation's purchased-games list answered ({len(page['games'])} on the first page)."
+
+
+_DURATION = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$")
+
+
+def duration_minutes(value: Any) -> int:
+    """PlayStation's play time, like "PT243H18M48S", in whole minutes. 0 if unreadable."""
+    m = _DURATION.match(str(value or ""))
+    if not m:
+        return 0
+    h, mins, secs = (float(x) if x else 0.0 for x in m.groups())
+    return int(h * 60 + mins + secs / 60)
+
+
+def iso_utc(value: Any) -> str | None:
+    """An ISO time like 2026-12-01T19:05:00.00Z as UTC "YYYY-MM-DD HH:MM:SS"."""
+    from datetime import UTC, datetime
+
+    try:
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")

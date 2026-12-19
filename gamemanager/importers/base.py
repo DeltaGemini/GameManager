@@ -44,6 +44,9 @@ class ImportedItem:
     # Pictures the source offers for it, {kind: url}: cover, hero, logo, header,
     # screenshot_<n>. Downloaded later by gamemanager/art, never hotlinked.
     images: dict[str, str] = field(default_factory=dict)
+    # Time played, where the source reports it (Steam, PlayStation). None = not known.
+    playtime_minutes: int | None = None
+    last_played: str | None = None  # UTC "YYYY-MM-DD HH:MM:SS"
 
 
 @dataclass(frozen=True)

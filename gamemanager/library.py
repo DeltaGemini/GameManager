@@ -108,6 +108,24 @@ class Game:
         return bool(self.entries) and not self.owned
 
     @property
+    def playtime_known(self) -> bool:
+        """True when a source that tracks time played (Steam, PlayStation) has this game."""
+        return any(e.get("playtime_minutes") is not None for e in self.entries if e["status"] == "owned")
+
+    @property
+    def playtime(self) -> int:
+        """Minutes played, added up over every store that reports it."""
+        return sum(e.get("playtime_minutes") or 0 for e in self.entries if e["status"] == "owned")
+
+    @property
+    def unplayed(self) -> bool:
+        return self.playtime_known and self.playtime == 0
+
+    @property
+    def last_played(self) -> str | None:
+        return max((e["last_played"] for e in self.entries if e.get("last_played")), default=None)
+
+    @property
     def groups(self) -> set[str]:
         return {source_info(s)["group"] for s in self.sources}
 
@@ -277,6 +295,8 @@ class Library:
         for g in games:
             if status == "none" and g.play_status:
                 continue
+            if status == "unplayed" and not g.unplayed:
+                continue
             if status in PLAY_STATUS_KEYS and g.play_status != status:
                 continue
             if collection is not None and collection not in g.collections:
@@ -294,6 +314,8 @@ class Library:
             out.append(g)
         if sort == "year":
             out.sort(key=lambda g: (-(g.year or 0), g.title.lower()))
+        elif sort == "played":
+            out.sort(key=lambda g: (-g.playtime, g.title.lower()))
         elif sort == "sources":
             out.sort(key=lambda g: (-len(g.sources), g.title.lower()))
         else:
@@ -465,6 +487,15 @@ class Library:
                 else:
                     ext_to_game[item.external_id] = self._attach(c, source, item, ext_to_game)
                     res.added += 1
+            c.executemany(
+                "UPDATE entries SET playtime_minutes = ?, last_played = COALESCE(?, last_played) "
+                "WHERE source = ? AND external_id = ?",
+                [
+                    (max(0, int(i.playtime_minutes)), i.last_played, source, i.external_id)
+                    for i in items
+                    if i.playtime_minutes is not None
+                ],
+            )
             stale = [
                 r
                 for r in c.execute("SELECT id, game_id, external_id FROM entries WHERE source = ?", (source,))
@@ -613,3 +644,13 @@ def clean_name(name: str) -> str:
     if len(name) > MAX_COLLECTION_NAME:
         raise ValueError(f"Keep the name to {MAX_COLLECTION_NAME} characters.")
     return name
+
+
+def hours(minutes: int | None) -> str:
+    """Time played as people say it: "45 min", "12 h", "1,204 h"."""
+    if not minutes:
+        return "Not played"
+    if minutes < 60:
+        return f"{minutes} min"
+    h = minutes / 60
+    return f"{h:.1f} h" if h < 10 else f"{round(h):,} h"

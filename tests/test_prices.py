@@ -367,9 +367,10 @@ def test_one_store_failing_does_not_hide_the_others(svc, stores):
 
 
 def test_stores_switched_off_are_not_asked(svc, stores):
-    svc.prices.save_options("GB", 12, {"steam": True})
-    svc.prices.lookup("Starfall Harbor")
+    svc.prices.save_options("GB", 12, {"steam": True, "epic": True})
+    pr = svc.prices.lookup("Starfall Harbor")
     assert set(stores.hosts()) == {"store.steampowered.com"}
+    assert [link["label"] for link in pr["links"]] == ["Epic Games Store"]  # no PlayStation link
 
 
 def test_itad_key_gives_local_prices_and_replaces_cheapshark(svc, stores):
@@ -550,6 +551,8 @@ def test_price_settings(web, svc):
         "nintendo": False,
         "xbox": False,
         "cheapshark": False,
+        "psn": False,
+        "epic": False,
         "itad": False,
     }
     # A made-up country falls back to what was set.

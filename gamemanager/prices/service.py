@@ -51,6 +51,16 @@ STORES = [
         "price ever. US dollars only. Not used when IsThereAnyDeal has a key.",
     ),
     (
+        "psn",
+        "PlayStation Store link",
+        "No public prices, so results link to the PlayStation Store's own search.",
+    ),
+    (
+        "epic",
+        "Epic Games Store link",
+        "Epic's prices come through CheapShark or IsThereAnyDeal; this adds a link to Epic's own search.",
+    ),
+    (
         "itad",
         "IsThereAnyDeal",
         "Comparison site with prices in your own currency for about 30 PC stores and the lowest "
@@ -287,7 +297,7 @@ class PriceService:
             "fetched_ts": now,
             "fetched_at": datetime.fromtimestamp(now, tz=UTC).strftime("%Y-%m-%d %H:%M UTC"),
             "errors": errors,
-            "links": sources.search_links(query, reg),
+            "links": [link for link in sources.search_links(query, reg) if on.get(link["key"], True)],
             "_offers": offers,
             "_lows": lows,
         }

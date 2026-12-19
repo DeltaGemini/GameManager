@@ -486,6 +486,14 @@ def search_links(query: str, region: Region) -> list[dict]:
     """Stores with no price address that works from a server: a link to their own search."""
     q = quote(query)
     return [
-        {"label": "PlayStation Store", "url": f"https://store.playstation.com/{region.locale}/search/{q}"},
-        {"label": "Epic Games Store", "url": f"https://store.epicgames.com/{region.locale}/browse?q={q}"},
+        {
+            "key": "psn",
+            "label": "PlayStation Store",
+            "url": f"https://store.playstation.com/{region.locale}/search/{q}",
+        },
+        {
+            "key": "epic",
+            "label": "Epic Games Store",
+            "url": f"https://store.epicgames.com/{region.locale}/browse?q={q}",
+        },
     ]

@@ -218,10 +218,19 @@ def nintendo_details(doc: Any) -> tuple[dict[str, Any], dict[str, str]]:
 # "rm:<media path>" and fetched from the RetroManager address in Settings,
 # signed in as its profile (see art/retro.py), never through the internet guard.
 RETRO_PREFIX = "rm:"
+# Each kind takes the first of RetroManager's fields that the game has. The
+# fields are RetroManager's media folders (box2d, mix...), found by ROM name
+# even when gamelist.xml doesn't link them, plus gamelist's own "image" link.
 RETRO_KINDS = (
-    ("cover", ("box2d", "thumbnail", "image")),
-    ("hero", ("fanart",)),
+    # The box, as RetroManager's shelves and Fill the gaps show it; failing
+    # that, the picture RetroManager's game panel shows (usually the Mix).
+    ("cover", ("box2d", "box3d", "posters", "image", "mix", "images")),
+    # RetroManager's game panel shows the screenshot behind the details; fan
+    # art is used first when there is some, as a wide banner is what this is.
+    ("hero", ("fanart", "screenshot", "screenshottitle")),
     ("logo", ("wheel", "marquee")),
+    # The landscape picture: RetroManager's own default picture, the Mix.
+    ("header", ("mix", "images")),
     ("screenshot_1", ("screenshot",)),
     ("screenshot_2", ("screenshottitle",)),
 )

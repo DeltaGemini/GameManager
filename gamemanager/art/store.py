@@ -142,6 +142,13 @@ class ArtStore:
         )
         return self.pictures(game_id)[(kind, n)]
 
+    def source_url(self, game_id: int, kind: str, n: int = 0) -> str | None:
+        """Where a kept picture was downloaded from."""
+        row = self.db.one(
+            "SELECT source_url FROM art WHERE game_id = ? AND kind = ? AND n = ?", (game_id, kind, n)
+        )
+        return row["source_url"] if row else None
+
     def remove(self, game_id: int, kind: str) -> None:
         """Delete a game's pictures of one kind (every screenshot, for screenshots)."""
         for (k, n), _pic in self.pictures(game_id).items():

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, cover with context %}
+{% block title %}Pick for me · GameManager{% endblock %}
+{% block content %}
+<section aria-labelledby="page-h" class="page narrow">
+  <div class="page-title"><h1 id="page-h">What should I play?</h1></div>
+  <p class="page-intro">One game you own, picked at random. Narrow it down first if you like.</p>
+  <form method="get" action="/pick" class="panel form pick-form">
+    <input type="hidden" name="go" value="1">
+    <div class="pick-grid">
+      <label class="field">Store
+        <select name="src"><option value="">Any store</option>{% for k, label in opts.sources %}<option value="{{ k }}"{% if f.src == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="field">System
+        <select name="system"><option value="">Any system</option>{% for s in opts.systems %}<option value="{{ s }}"{% if f.system == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+      </label>
+      <label class="field">Genre
+        <select name="genre"><option value="">Any genre</option>{% for s in opts.genres %}<option value="{{ s }}"{% if f.genre == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+      </label>
+      <label class="field">Playing
+        <select name="status">{% for k, label in statuses %}<option value="{{ k }}"{% if f.status == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+      {% if cols %}
+      <label class="field">Collection
+        <select name="col"><option value="">Any collection</option>{% for c in cols %}<option value="{{ c.id }}"{% if f.col == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+      </label>
+      {% endif %}
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit">🎲 Pick a game</button><span class="small muted" role="status">{{ pool }} game{{ 's' if pool != 1 }} to pick from{% if not opts.genres %}. Genres appear once Art and details has fetched them{% endif %}.</span></div>
+  </form>
+  {% if chosen %}
+  <article class="panel pick-result" aria-live="polite" aria-labelledby="pick-title">
+    <a class="pick-cover" href="/game/{{ chosen.id }}">{{ cover(chosen, tile.pal, tile.kind_label, big=True) }}</a>
+    <div class="stack">
+      <p class="rowlabel">Tonight, try</p>
+      <h2 class="gd-title" id="pick-title">{{ chosen.title }}</h2>
+      <p class="muted">{{ tile.sub }}{% if chosen.year %} · {{ chosen.year }}{% endif %}</p>
+      <div class="badges">{% for s in chosen.owned_sources %}{{ badge(s) }}{% endfor %}{% if chosen.play_status %}<span class="badge play play-{{ chosen.play_status }}">{{ chosen.play_status|upper }}</span>{% endif %}</div>
+      {% if chosen.description %}<p class="gd-desc pick-desc">{{ chosen.description|truncate(320) }}</p>{% endif %}
+      <div class="actions">
+        <a class="btn btn-primary" href="/game/{{ chosen.id }}">Open the game</a>
+        <a class="btn btn-secondary" href="{{ again_href }}">Pick another</a>
+      </div>
+    </div>
+  </article>
+  {% elif asked %}
+  <div class="empty"><span class="empty-icon" aria-hidden="true">🎲</span><p>No owned game matches those choices.</p><a class="btn btn-secondary" href="/pick">Start again</a></div>
+  {% endif %}
+</section>
+{% endblock %}

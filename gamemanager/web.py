@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__
+from . import __version__, pick
 from .art.service import NO_PICTURE, PICK_KINDS, SGDB_KEY, SOURCE_LABELS, offer_for
 from .art.steamgriddb import CREDENTIALS as SGDB_CREDENTIALS
 from .art.steamgriddb import SteamGridDBError
@@ -800,6 +800,54 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             prices=found,
             # Nothing in the library matches and nothing is kept: the page asks the stores by itself.
             auto_prices=bool(result["none"] and found is None and len(q.strip()) >= 3),
+        )
+
+    @app.get("/pick", response_class=HTMLResponse)
+    def pick_page(
+        request: Request,
+        src: str = "",
+        system: str = "",
+        genre: str = "",
+        status: str = pick.OPEN,
+        col: str = "",
+        skip: int | None = None,
+        go: str = "",
+    ):
+        games = lib.all_games()
+        opts = pick.options(games)
+        cols = lib.collections()
+        f = pick.Filters(
+            src=src if src in dict(opts["sources"]) else "",
+            system=system if system in opts["systems"] else "",
+            genre=genre if genre in opts["genres"] else "",
+            status=status if status in (pick.OPEN, "", "none", *PLAY_STATUS_KEYS) else pick.OPEN,
+            col=int(col) if col.isdigit() and any(c["id"] == int(col) for c in cols) else None,
+        )
+        chosen, pool = (
+            pick.choose(games, f, skip=skip) if go else (None, sum(pick.matches(g, f) for g in games))
+        )
+        params = {"src": f.src, "system": f.system, "genre": f.genre, "status": f.status, "col": f.col or ""}
+        again = {k: v for k, v in params.items() if v not in ("", None)}
+        if f.status == "":
+            again["status"] = ""
+        again["go"] = "1"
+        if chosen:
+            again["skip"] = chosen.id
+        return render(
+            request,
+            "pick.html",
+            page="library",
+            f=f,
+            opts=opts,
+            cols=cols,
+            statuses=[(pick.OPEN, "Not finished"), ("", "Any"), *PLAY_STATUSES, ("none", "Not set")],
+            chosen=chosen,
+            tile=tile(chosen, lib.dlc_counts(), bool(settings.get("show_dlc")), f"/game/{chosen.id}")
+            if chosen
+            else None,
+            pool=pool,
+            asked=bool(go),
+            again_href="/pick?" + urlencode(again),
         )
 
     @app.get("/prices", response_class=HTMLResponse)

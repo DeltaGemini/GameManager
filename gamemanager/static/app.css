@@ -677,3 +677,10 @@ html[data-screen="tv"] .switch:checked::after { left: 1.67rem; }
 .badge.play-playing { color: var(--accent-pink); border-color: var(--accent-pink); }
 .badge.play-backlog { color: var(--accent-orange); border-color: var(--accent-orange); }
 .badge.play-played { color: var(--success); border-color: var(--success); }
+
+/* Pick for me */
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.8rem; }
+.pick-grid select { width: 100%; }
+.pick-result { display: grid; grid-template-columns: minmax(9rem, 14rem) 1fr; gap: 1.2rem; align-items: start; margin-top: 1rem; }
+.pick-cover { display: block; }
+@media (max-width: 640px) { .pick-result { grid-template-columns: 1fr; } .pick-cover { max-width: 14rem; } }

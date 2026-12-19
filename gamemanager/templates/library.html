@@ -85,6 +85,7 @@
           </select>
         </label>
         <button class="btn btn-secondary btn-small" type="submit">Search</button>
+        <a class="btn btn-secondary btn-small" href="/pick" title="What should I play? One of your games, picked at random">🎲 Pick for me</a>
         {% if own != 'owned' and summary.wish %}<button class="btn btn-secondary btn-small wish-prices" type="submit" form="wish-prices"{% if prices_running %} disabled{% endif %}>{% if prices_running %}Checking prices…{% else %}Check wishlist prices{% endif %}</button>{% endif %}
       </form>
     </div>

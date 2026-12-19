@@ -100,6 +100,19 @@ CREATE TABLE IF NOT EXISTS price_cache (
     PRIMARY KEY (key, region)
 );
 
+-- "Tell me when it costs less than": one target price per wishlist game, in the
+-- price country's currency. notified_price is the price last sent as an alert,
+-- so a drop is told once, and again only if it gets cheaper still or after the
+-- price went back above the target.
+CREATE TABLE IF NOT EXISTS price_alerts (
+    game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    target REAL NOT NULL,
+    currency TEXT NOT NULL,
+    notified_price REAL,
+    notified_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error

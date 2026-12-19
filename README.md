@@ -502,6 +502,13 @@ starts failing, the same integration working again, and wishlist price drops.
 A summary after every scheduled sync can be switched on too. Each kind has its
 own switch.
 
+**Price alerts**: on a wishlist game's page, fill in "Tell me when it costs
+less than" (in the currency of Settings › Prices). After each scheduled sync the
+prices of games with an alert are looked up, and when the cheapest store price
+falls below yours you get an alert that opens the store page. It is sent once;
+again only if the price drops further, or after it went back up and drops
+again. Settings › Prices lists every alert.
+
 ### IGDB metadata
 
 1. Register an application at <https://dev.twitch.tv/console/apps> (category

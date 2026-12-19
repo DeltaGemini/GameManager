@@ -661,3 +661,9 @@ html[data-screen="tv"] .switch:checked::after { left: 1.67rem; }
     .gd-section > summary { min-height: 44px; align-items: center; padding: 6px 0; }
     .btn { min-width: 44px; }
 }
+
+/* Price alerts (game page) and lists of links in Settings */
+.price-alert { margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.price-alert-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.price-alert-row input { width: 7rem; flex: 0 0 auto; }
+.plain-list { list-style: none; margin: 0; padding: 0; }

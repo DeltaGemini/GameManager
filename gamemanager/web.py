@@ -40,7 +40,7 @@ from .notify import CREDENTIALS as NTFY_CREDENTIALS
 from .notify import KINDS as NTFY_KINDS
 from .notify import KINDS_SETTING as NTFY_KINDS_SETTING
 from .notify import NOTIFY_KEY, NotifyError
-from .prices.regions import REGIONS
+from .prices.regions import REGIONS, money
 from .prices.service import HOURS as PRICE_HOURS
 from .prices.service import PRICES_KEY
 from .prices.service import STORES as PRICE_STORES
@@ -335,6 +335,22 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "prices": game_prices(g, fetch=bool(want_prices), force=want_prices == "refresh")
             if g.wishlist_only
             else None,
+            "alert": alert_view(g) if g.wishlist_only else None,
+        }
+
+    def alert_view(g: Game) -> dict:
+        a = service.price_alerts.get(g.id)
+        cur = prices.region.currency
+        return {
+            "set": a is not None,
+            "target": f"{a['target']:.2f}" if a else "",
+            "text": money(a["target"], a["currency"], cur) if a else "",
+            "currency": cur,
+            "other_currency": bool(a and a["currency"] != cur),
+            "notified": money(a["notified_price"], a["currency"], cur)
+            if a and a["notified_price"] is not None
+            else "",
+            "notify_on": service.notifier.configured and service.notifier.wants("price"),
         }
 
     # ------------------------------------------------------------ routes
@@ -633,6 +649,27 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         if g is None or not g.entries:
             raise HTTPException(404, "Game not found")
         return library_page(request, selected=g)
+
+    @app.post("/game/{game_id}/price-alert")
+    def price_alert(game_id: int, target: str = Form(""), action: str = Form("save")):
+        g = game_or_404(game_id)
+        if action == "remove":
+            service.price_alerts.remove(g.id)
+            return redirect(f"/game/{g.id}", "Price alert removed.")
+        if not g.wishlist_only:
+            return redirect(f"/game/{g.id}", "Price alerts are for wishlist games.")
+        amount = parse_amount(target)
+        if amount is None:
+            return redirect(f"/game/{g.id}", "Not saved: type a price like 9.99.")
+        service.price_alerts.set(g.id, amount, prices.region.currency)
+        text = money(amount, prices.region.currency, prices.region.currency)
+        msg = f"You'll be told when it costs less than {text}."
+        if not service.notifier.configured:
+            msg += " Set up Settings › Notifications to get the alert on your phone."
+        cached = prices.cached(f"g:{g.id}")
+        if cached and cached.get("query") == g.title:
+            service._price_checked(g, cached)
+        return redirect(f"/game/{g.id}", msg)
 
     @app.post("/game/{game_id}/entries/{entry_id}/delete")
     def delete_manual(game_id: int, entry_id: int):
@@ -1198,6 +1235,16 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "message": st["message"] if st["status"] in ("auth_error", "error") else "",
             },
             "kept": kept["n"] if kept else 0,
+            "alerts": [
+                {
+                    "id": a["game_id"],
+                    "title": a["title"],
+                    "text": money(a["target"], a["currency"], prices.region.currency),
+                    "best": best.get(a["game_id"], ""),
+                }
+                for a in service.price_alerts.all()
+                for best in [prices.best_prices([a["game_id"]])]
+            ],
             "running": service.is_running(PRICES_KEY),
             "state": service.state(PRICES_KEY),
             "can_save_keys": cfg.can_store,
@@ -1461,6 +1508,21 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         )
 
     return app
+
+
+def parse_amount(text: str) -> float | None:
+    """A price typed by hand: 9.99, 9,99, £9.99 or 10. None if it isn't one."""
+    t = re.sub(r"[^0-9.,]", "", text or "")
+    if not t:
+        return None
+    if "," in t and "." not in t:
+        t = t.replace(",", ".")
+    t = t.replace(",", "")
+    try:
+        value = float(t)
+    except ValueError:
+        return None
+    return value if 0 < value <= 100_000 else None
 
 
 def when(value: str | None, tz) -> str:

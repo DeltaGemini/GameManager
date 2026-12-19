@@ -114,6 +114,8 @@ class PriceService:
         self.clock: Callable[[], float] = time.time
         self.sleep: Callable[[float], None] = time.sleep
         self.should_stop: Callable[[], bool] = lambda: False
+        # Called with (game, payload) after every fresh look-up of a library game (price alerts).
+        self.on_game_price: Callable[[Game, dict], None] | None = None
 
     # ------------------------------------------------------------ options
     @property
@@ -243,6 +245,11 @@ class PriceService:
         self._finish(payload)
         self._keep(key, payload)
         payload["stale"] = False
+        if self.on_game_price is not None:
+            try:
+                self.on_game_price(game, payload)
+            except Exception:  # an alert must never break a price look-up
+                log.exception("Checking the price alert failed")
         return payload
 
     def _ask(self, query: str, wanted: Callable[[str], bool], steam_appid: str | None = None) -> dict:

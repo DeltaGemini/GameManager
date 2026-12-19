@@ -106,3 +106,35 @@ def test_key_tests_never_500(quiet_client, monkeypatch):
         r = quiet_client.post(path, data={field: FAKE_SECRET, "action": "test"}, follow_redirects=False)
         assert r.status_code == 303 and "test=err" in r.headers["location"], path
         assert "Unexpected error (TypeError)" in quiet_client.get(r.headers["location"]).text, path
+
+
+def test_steam_delisted_apps_in_store_items(monkeypatch):
+    """Steam answers GetItems for an app it no longer lists with appid 0 and a
+    plain number in ``id`` (seen on a real library). One of those must not
+    break the test or the sync."""
+    import httpx
+
+    from gamemanager.config import Config
+    from gamemanager.importers.steam import SteamImporter, store_item_appid
+
+    from .conftest import FAKE_ACCOUNT, steam_handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/GetItems/v1/"):
+            real = steam_handler(request).json()
+            real["response"]["store_items"] += [
+                {"item_type": 0, "id": 910099, "success": 15, "visible": False, "name": "", "appid": 0},
+                {"item_type": 0, "id": {"appid": 910098}, "success": 1, "name": "Old Shape"},
+                7,
+                None,
+            ]
+            return httpx.Response(200, json=real)
+        return steam_handler(request)
+
+    cfg = Config(env={"STEAM_API_KEY": FAKE_SECRET, "STEAM_ACCOUNT_ID": FAKE_ACCOUNT})
+    imp = SteamImporter(cfg, httpx.Client(transport=httpx.MockTransport(handler)))
+    assert imp.test().startswith("Connection works.")
+    assert store_item_appid({"appid": 0, "id": 910099}) == "910099"
+    assert store_item_appid({"id": {"appid": 5}}) == "5"
+    assert store_item_appid({"appid": 0, "id": 0}) is None
+    assert store_item_appid(3) is None

@@ -52,6 +52,9 @@ to each store page and to the matching RetroManager entry, and answers
   made and ticked on a game's page and managed in Settings › Collections, plus
   a Backlog / Playing / Played / Dropped status per game. Both filter the
   Library (sidebar), are kept when duplicates are merged, and go into backups.
+- **Pick for me** (Library toolbar): "What should I play?" picks one game you
+  own at random, narrowed by store, system, genre, playing status (finished and
+  dropped games are left out unless asked) and collection.
 - **Notifications** through [ntfy](https://ntfy.sh): an alert when a sync fails,
   a store login expires or a key is rejected (and when it works again), and
   when a wishlist game drops below your price. See below.

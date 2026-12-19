@@ -144,7 +144,7 @@ class Notifier:
             raise NotifyError("The server address must start with http:// or https://.")
         target = f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}/{quote(topic, safe='')}"
         headers = {
-            # Header values must be Latin-1; ntfy reads RFC 2047 for anything else.
+            # Header values are sent as ASCII; ntfy reads RFC 2047 for anything else (£, €, ›).
             "Title": _header(title),
             "Priority": str(PRIORITIES.get(priority, 3)),
             "Content-Type": "text/plain; charset=utf-8",
@@ -176,7 +176,7 @@ class Notifier:
 
 def _header(value: str) -> str:
     try:
-        value.encode("latin-1")
+        value.encode("ascii")
         return value
     except UnicodeEncodeError:
         return "=?UTF-8?B?" + base64.b64encode(value.encode("utf-8")).decode("ascii") + "?="

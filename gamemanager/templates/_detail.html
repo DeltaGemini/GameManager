@@ -64,6 +64,14 @@
           {% endif %}
           </div>
         </div>
+        <form class="price-alert" method="post" action="/game/{{ g.id }}/price-alert">
+          <label class="field"><span class="strong small">Tell me when it costs less than</span>
+            <span class="price-alert-row"><span aria-hidden="true" class="muted">{{ alert.currency }}</span><input name="target" inputmode="decimal" maxlength="12" value="{{ alert.target }}" placeholder="e.g. 9.99" aria-label="Price in {{ alert.currency }}">
+            <button class="btn btn-secondary btn-small" type="submit" name="action" value="save">{% if alert.set %}Change{% else %}Set alert{% endif %}</button>
+            {% if alert.set %}<button class="btn btn-secondary btn-small" type="submit" name="action" value="remove">Remove</button>{% endif %}</span>
+          </label>
+          <span class="gd-note">{% if alert.set %}Alert set: below {{ alert.text }}{% if alert.notified %}; last told at {{ alert.notified }}{% endif %}. {% endif %}Checked after each scheduled sync{% if alert.notify_on %} and sent through ntfy{% else %}; <a href="/settings?i=notifications">set up notifications</a> to get it on your phone{% endif %}.</span>
+        </form>
       </details>
       {% endif %}
       {% if dlc %}

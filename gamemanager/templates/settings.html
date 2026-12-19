@@ -199,6 +199,13 @@
           </form>
         </div>
         <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ price.kept }} price look-ups</span></div>
+        <h3>Price alerts</h3>
+        {% if price.alerts %}
+        <ul class="plain-list">
+          {% for a in price.alerts %}<li class="genrow"><a href="/game/{{ a.id }}">{{ a.title }}</a><span class="muted small">Below {{ a.text }}{% if a.best %} · now {{ a.best }}{% endif %}</span></li>{% endfor %}
+        </ul>
+        {% else %}<p class="small muted">None yet. Open a wishlist game and fill in “Tell me when it costs less than”.</p>{% endif %}
+        <p class="small muted">Games with an alert have their prices checked after each scheduled sync; a drop is sent through <a href="/settings?i=notifications">Notifications</a>.</p>
         <div class="genrow"><span class="strong">Wishlist prices</span><span class="muted small">{% if price.running %}Checking now. {{ price.state.message or '' }}{% elif price.state.last_sync_at %}Last checked {{ price.state.last_sync_at | when }}. {{ price.state.message or '' }}{% else %}Not checked yet.{% endif %}</span></div>
         <div class="actions">
           <form method="post" action="/prices/wishlist"><input type="hidden" name="back" value="/settings?i=prices"><button class="btn btn-secondary" type="submit"{% if price.running %} disabled{% endif %}>Check all wishlist prices</button></form>

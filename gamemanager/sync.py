@@ -19,6 +19,8 @@ from .importers.base import Importer, ImporterError, ImportOptions
 from .library import Library
 from .metadata.igdb import IGDBClient
 from .notify import KINDS_SETTING, LINK_KEY, Notifier
+from .prices.alerts import PriceAlerts
+from .prices.regions import money
 from .prices.service import PRICES_KEY, PriceService
 from .settings_store import Settings, schedule_zone
 
@@ -69,6 +71,8 @@ class SyncService:
         self.notifier = Notifier(
             config, self._client_factory, choices=lambda: self.settings.get(KINDS_SETTING)
         )
+        self.price_alerts = PriceAlerts(db)
+        self.prices.on_game_price = self._price_checked
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
@@ -183,6 +187,41 @@ class SyncService:
                 tags=["white_check_mark"],
                 click=self.link("/sync"),
             )
+
+    def _price_checked(self, game, payload: dict) -> None:
+        drop = self.price_alerts.check(game.id, game.title, payload)
+        if drop is None:
+            return
+        price = money(drop.price, drop.currency, drop.currency)
+        where = f" on {drop.store}" if drop.store else ""
+        self.notifier.send(
+            f"{drop.title}: {price}{where}",
+            f"Below your price of {money(drop.target, drop.currency, drop.currency)}. "
+            "It's on your wishlist in GameManager.",
+            kind="price",
+            priority="high",
+            tags=["moneybag"],
+            click=drop.url if drop.url.startswith("https://") else self.link(f"/game/{drop.game_id}"),
+        )
+
+    def check_price_alerts(self) -> int:
+        """Look up the prices of every wishlist game with a price alert. Run after
+        the scheduled sync; only those games are asked about. Returns how many."""
+        ids = set(self.price_alerts.game_ids())
+        if not ids:
+            return 0
+        with self._lock:
+            if PRICES_KEY in self._running:
+                return 0
+            self._running.add(PRICES_KEY)
+        try:
+            games = [g for g in self.library.all_games() if g.id in ids and g.wishlist_only]
+            return self.prices.refresh_wishlist(games)
+        except Exception:
+            log.exception("Checking prices for price alerts failed")
+            return 0
+        finally:
+            self._running.discard(PRICES_KEY)
 
     def link(self, path: str) -> str | None:
         """A link back to a GameManager page, when its address is set in Settings."""
@@ -353,6 +392,7 @@ class SyncService:
         """The automatic sync: every integration, then a summary if asked for."""
         self.settings.set("last_auto_sync", datetime.now(UTC).isoformat())
         results = self.sync_all()
+        self.check_price_alerts()
         if results:
             failed = [k for k, (ok, _m) in results.items() if not ok]
             lines = [f"{source_info(k)['label']}: {m}" for k, (_ok, m) in results.items()]

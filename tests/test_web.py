@@ -147,6 +147,68 @@ def test_cross_site_post_refused(client):
     assert r.status_code == 303
 
 
+def _post(client, headers):
+    return client.post("/sync/all", headers=headers, follow_redirects=False)
+
+
+def test_browser_form_post_from_own_page_is_allowed(client):
+    # What Chromium sends for a form on GameManager's own page reached on a LAN
+    # address with a mapped port (the original bug: Referrer-Policy no-referrer
+    # made browsers send "Origin: null", so every sync was refused).
+    headers = {
+        "host": "198.51.100.20:5001",
+        "origin": "http://198.51.100.20:5001",
+        "sec-fetch-site": "same-origin",
+    }
+    assert _post(client, headers).status_code == 303
+    # Older browsers without Sec-Fetch-Site: Origin matches Host on any port or hostname.
+    for host in ("198.51.100.20:5001", "gamebox.lan:5001", "gamebox.lan", "[fd00::20]:5001"):
+        assert _post(client, {"host": host, "origin": f"http://{host}"}).status_code == 303
+    # Default ports written or left out are the same origin.
+    assert _post(client, {"host": "gamebox.lan:80", "origin": "http://gamebox.lan"}).status_code == 303
+    # A same-origin page with a Referer but no Origin.
+    assert (
+        _post(client, {"host": "gamebox.lan:5001", "referer": "http://gamebox.lan:5001/sync"}).status_code
+        == 303
+    )
+
+
+def test_post_through_a_reverse_proxy_is_allowed(client):
+    headers = {
+        "host": "gamemanager:8080",
+        "origin": "https://games.lan",
+        "x-forwarded-host": "games.lan",
+        "x-forwarded-proto": "https",
+    }
+    assert _post(client, headers).status_code == 303
+
+
+def test_cross_site_posts_are_refused(client):
+    for headers in (
+        {"host": "gamebox.lan:5001", "origin": "http://evil.example", "sec-fetch-site": "cross-site"},
+        {"host": "gamebox.lan:5001", "origin": "http://gamebox.lan:5001", "sec-fetch-site": "cross-site"},
+        {"host": "gamebox.lan:5001", "origin": "http://other.lan:5001", "sec-fetch-site": "same-site"},
+        {"host": "gamebox.lan:5001", "origin": "http://evil.example"},
+        {"host": "gamebox.lan:5001", "origin": "http://gamebox.lan:5002"},
+        {"host": "gamebox.lan:5001", "origin": "null"},
+    ):
+        r = _post(client, headers)
+        assert r.status_code == 403, headers
+        assert "did not come from a GameManager page" in r.text
+
+
+def test_refusal_is_json_for_scripts(client):
+    r = client.post("/sync/all", headers={"origin": "http://evil.example", "accept": "application/json"})
+    assert r.status_code == 403
+    assert r.json() == {"ok": False, "error": r.json()["error"]}
+    assert "GameManager page" in r.json()["error"]
+
+
+def test_referrer_policy_keeps_origin_on_own_form_posts(client):
+    # "no-referrer" makes browsers send "Origin: null" on same-site form posts.
+    assert client.get("/").headers["referrer-policy"] == "same-origin"
+
+
 def test_security_headers(client):
     r = client.get("/")
     assert r.headers["x-frame-options"] == "DENY"

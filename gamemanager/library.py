@@ -126,6 +126,10 @@ class Library:
         self.db = db
         self._dupe_count: tuple[tuple, int] | None = None
 
+    def forget_caches(self) -> None:
+        """After the whole database was replaced (a restore)."""
+        self._dupe_count = None
+
     # ------------------------------------------------------------------ reads
     def all_games(self, kind: str | None = "game") -> list[Game]:
         sql = "SELECT * FROM games" + (" WHERE kind = ?" if kind else "")

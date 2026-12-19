@@ -12,7 +12,7 @@ import re
 SYMBOLS = frozenset(
     {
         "steam", "gog", "epic", "ubi", "ea", "psn", "humble", "itch", "xbox", "switch",
-        "game", "all", "shop", "appearance", "general", "art", "prices", "meta", "retro",
+        "game", "all", "shop", "appearance", "general", "art", "prices", "meta", "retro", "backup",
     }
 )  # fmt: skip
 

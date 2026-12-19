@@ -268,14 +268,12 @@ def xbox_search(client: httpx.Client, query: str, region: Region) -> Found:
         "productFamilyNames": "Games",
         "topProducts": "6",
     }
-    body = _get(client, XBOX_SEARCH, params, name="Xbox")
-    ids = []
-    for family in (body or {}).get("Results") or []:
-        if not isinstance(family, dict) or family.get("ProductFamilyName") != "Games":
-            continue
-        for p in family.get("Products") or []:
-            if isinstance(p, dict) and isinstance(p.get("ProductId"), str) and p["ProductId"].isalnum():
-                ids.append(p["ProductId"])
+    ids = _xbox_ids(_get(client, XBOX_SEARCH, params, name="Xbox"))
+    if not ids and not query.lower().startswith("the "):
+        # Xbox's search matches the start of a title: "witcher 3" finds nothing,
+        # "the witcher 3" finds The Witcher 3.
+        params["query"] = "the " + query
+        ids = _xbox_ids(_get(client, XBOX_SEARCH, params, name="Xbox"))
     if not ids:
         return Found()
     params = {"bigIds": ",".join(ids[:6]), "market": region.code, "languages": lang, "actionFilter": "Browse"}
@@ -288,9 +286,22 @@ def xbox_search(client: httpx.Client, query: str, region: Region) -> Found:
     return Found(offers)
 
 
+def _xbox_ids(body: Any) -> list[str]:
+    ids = []
+    for family in (body or {}).get("Results") or [] if isinstance(body, dict) else []:
+        if not isinstance(family, dict) or family.get("ProductFamilyName") != "Games":
+            continue
+        for p in family.get("Products") or []:
+            if isinstance(p, dict) and isinstance(p.get("ProductId"), str) and p["ProductId"].isalnum():
+                ids.append(p["ProductId"])
+    return ids
+
+
 def _xbox_offer(p: Any, region: Region) -> Offer | None:
     if not isinstance(p, dict) or not isinstance(p.get("ProductId"), str):
         return None
+    if p.get("ProductType") not in (None, "Game"):
+        return None  # DLC ("Durable"), language packs and add-ons
     names = [x.get("ProductTitle") for x in p.get("LocalizedProperties") or [] if isinstance(x, dict)]
     title = next((n for n in names if isinstance(n, str) and n), None)
     if not title:

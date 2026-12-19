@@ -137,7 +137,29 @@ class Stores:
                 json={
                     "Products": [
                         {
+                            "ProductId": "9FAKEXBOX002",
+                            "ProductType": "Durable",
+                            "LocalizedProperties": [{"ProductTitle": "Starfall Harbor Fish Pack"}],
+                            "DisplaySkuAvailabilities": [
+                                {
+                                    "Availabilities": [
+                                        {
+                                            "Actions": ["Purchase"],
+                                            "OrderManagementData": {
+                                                "Price": {
+                                                    "ListPrice": 0.0,
+                                                    "MSRP": 0.0,
+                                                    "CurrencyCode": "GBP",
+                                                }
+                                            },
+                                        }
+                                    ]
+                                }
+                            ],
+                        },
+                        {
                             "ProductId": "9FAKEXBOX001",
+                            "ProductType": "Game",
                             "LocalizedProperties": [{"ProductTitle": "Starfall Harbor"}],
                             "DisplaySkuAvailabilities": [
                                 {
@@ -165,7 +187,7 @@ class Stores:
                                     ]
                                 }
                             ],
-                        }
+                        },
                     ]
                 },
             )
@@ -286,6 +308,7 @@ def test_search_finds_a_game_at_every_store_in_pounds(svc):
     titles = [g["title"] for g in pr["games"]]
     assert titles[0] == "Starfall Harbor"
     assert "Starfall Harbor 2" in titles  # a sequel is offered too, lower down
+    assert "Starfall Harbor Fish Pack" not in titles  # Xbox add-ons are left out
     assert not any("Soundtrack" in t for t in titles)
     assert "Completely Different Farm" not in titles
     game = pr["games"][0]
@@ -556,3 +579,21 @@ def test_forget_kept_prices(web, svc):
     resp = web.post("/settings/prices/clear", headers=BROWSER)
     assert "Forgot 1 kept price look-ups" in resp.text
     assert svc.prices.cached("q:starfall harbor") is None
+
+
+def test_xbox_search_tries_again_with_the(svc, stores):
+    seen = []
+
+    def handler(request):
+        if request.url.host == "displaycatalog.mp.microsoft.com" and request.url.path.endswith(
+            "/autosuggest"
+        ):
+            seen.append(request.url.params["query"])
+            if not request.url.params["query"].startswith("the "):
+                return httpx.Response(200, json={"Results": [], "TotalResultCount": 0})
+        return stores(request)
+
+    svc.prices._client_factory = lambda: httpx.Client(transport=httpx.MockTransport(handler))
+    game = svc.prices.lookup("Starfall Harbor")["games"][0]
+    assert seen == ["Starfall Harbor", "the Starfall Harbor"]
+    assert "Xbox Store" in [o["store_label"] for o in game["offers"]]

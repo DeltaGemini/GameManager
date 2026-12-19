@@ -270,3 +270,160 @@
   var first = auto && auto.querySelector("[data-prices-load]");
   if (first) load(auto, first.dataset.pricesLoad);
 })();
+
+// Library columns: drag the line between two columns (or focus it and use the
+// arrow keys) to make one wider; double-click it, or press Enter, to go back
+// to the usual width. "Hide sources" gives the games the Sources column's
+// room. All remembered in this browser (window.GMColumns, static/theme.js).
+// Phones show one column at a time, and a TV is used with a remote, so
+// neither gets handles; a TV can still hide Sources.
+(function () {
+  var C = window.GMColumns;
+  if (!C) return;
+
+  // Settings > Appearance
+  document.querySelectorAll("[data-columns-sources]").forEach(function (b) {
+    function mark() {
+      var hidden = C.current().hideSources;
+      b.textContent = hidden ? "Show" : "Hide";
+      b.setAttribute("aria-pressed", hidden ? "false" : "true");
+    }
+    b.hidden = false; mark();
+    b.addEventListener("click", function () { C.set({ hideSources: !C.current().hideSources }); });
+    window.addEventListener("gamemanager:columns", mark);
+  });
+  document.querySelectorAll("[data-columns-reset]").forEach(function (b) {
+    var note = document.querySelector("[data-columns-note]");
+    b.hidden = false;
+    b.addEventListener("click", function () {
+      C.reset();
+      if (note) note.textContent = "Columns are back to their usual widths.";
+    });
+  });
+  window.addEventListener("storage", function (e) { if (e.key === C.STORE) C.set({}, false); });
+
+  var app = document.querySelector(".app-container");
+  if (!app) return;
+  var sidebar = app.querySelector(".sidebar"), list = app.querySelector(".game-list"), detail = app.querySelector(".detail-panel");
+  var GAMES_MIN = 340;
+
+  // "Hide sources" / "Show sources" in the Games heading
+  var title = list && list.querySelector(".game-list-header-title");
+  var toggle = null;
+  if (title) {
+    toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn btn-secondary btn-small col-toggle";
+    toggle.setAttribute("aria-controls", "gm-sources");
+    sidebar.id = sidebar.id || "gm-sources";
+    toggle.addEventListener("click", function () { C.set({ hideSources: !C.current().hideSources }); });
+    var sw = title.querySelector(".view-switch");
+    title.insertBefore(toggle, sw);
+  }
+
+  function shown(el) { return el && getComputedStyle(el).display !== "none"; }
+  function makeHandle(key, label, panel) {
+    var h = document.createElement("div");
+    h.className = "col-handle";
+    h.tabIndex = 0;
+    h.setAttribute("role", "separator");
+    h.setAttribute("aria-orientation", "vertical");
+    h.setAttribute("aria-label", label);
+    h.title = label + " (drag; double-click for the usual width)";
+    h.dataset.col = key;
+    h.hidden = true;
+    app.appendChild(h);
+    return { el: h, key: key, panel: panel };
+  }
+  var handles = [
+    makeHandle("sources", "Resize the Sources column", sidebar),
+    makeHandle("detail", "Resize the game details column", detail),
+  ];
+
+  function maxFor(key) {
+    var total = app.clientWidth;
+    var other = key === "sources" ? (shown(detail) && shown(list) ? detail.offsetWidth : 0) : (C.current().hideSources ? 0 : sidebar.offsetWidth);
+    return Math.max(C.LIMITS[key][0], Math.min(C.LIMITS[key][1], total - other - GAMES_MIN));
+  }
+  function widthFrom(handle, clientX) {
+    var r = handle.panel.getBoundingClientRect();
+    var w = handle.key === "sources" ? clientX - r.left : r.right - clientX;
+    return Math.max(C.LIMITS[handle.key][0], Math.min(maxFor(handle.key), w));
+  }
+
+  function layout() {
+    var grid = getComputedStyle(app).display === "grid";
+    var tv = document.documentElement.dataset.screen === "tv";
+    var hidden = C.current().hideSources;
+    if (toggle) {
+      toggle.hidden = !grid;
+      toggle.textContent = hidden ? "Show sources" : "Hide sources";
+      toggle.setAttribute("aria-expanded", hidden ? "false" : "true");
+    }
+    var box = app.getBoundingClientRect();
+    handles.forEach(function (h) {
+      var ok = grid && !tv && shown(h.panel) &&
+        (h.key === "sources" ? !hidden : shown(list));
+      h.el.hidden = !ok;
+      if (!ok) return;
+      var r = h.panel.getBoundingClientRect();
+      h.el.style.left = ((h.key === "sources" ? r.right : r.left) - box.left) + "px";
+      var w = Math.round(r.width);
+      h.el.setAttribute("aria-valuenow", String(w));
+      h.el.setAttribute("aria-valuemin", String(C.LIMITS[h.key][0]));
+      h.el.setAttribute("aria-valuemax", String(Math.round(maxFor(h.key))));
+      h.el.setAttribute("aria-valuetext", w + " pixels wide");
+    });
+  }
+  var queued = false;
+  function relayout() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; layout(); });
+  }
+
+  handles.forEach(function (h) {
+    var el = h.el;
+    function change(width, keep) { var c = {}; c[h.key] = width; C.set(c, keep); }
+    el.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("dragging");
+      document.documentElement.classList.add("col-dragging");
+      var last = null;
+      function move(ev) { last = widthFrom(h, ev.clientX); change(last, false); }
+      function up() {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+        el.classList.remove("dragging");
+        document.documentElement.classList.remove("col-dragging");
+        if (last !== null) change(last, true);
+      }
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
+    el.addEventListener("dblclick", function () { change(null, true); });
+    el.addEventListener("keydown", function (e) {
+      var step = e.shiftKey ? 64 : 16, dir = 0;
+      if (e.key === "ArrowLeft") dir = -1;
+      else if (e.key === "ArrowRight") dir = 1;
+      else if (e.key === "Enter") { e.preventDefault(); change(null, true); return; }
+      else return;
+      e.preventDefault();
+      // The line moves the way the arrow points: the details column, on the
+      // right of its line, gets wider as the line moves left
+      var now = h.panel.getBoundingClientRect().width;
+      var w = now + (h.key === "sources" ? dir : -dir) * step;
+      change(Math.max(C.LIMITS[h.key][0], Math.min(maxFor(h.key), w)), true);
+    });
+  });
+
+  window.addEventListener("gamemanager:columns", relayout);
+  window.addEventListener("gamemanager:screen", relayout);
+  window.addEventListener("resize", relayout);
+  if (window.ResizeObserver) new ResizeObserver(relayout).observe(app);
+  layout();
+})();

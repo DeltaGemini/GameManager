@@ -217,18 +217,45 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .shell-library { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .shell-library > main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .app-container {
-    display: grid; grid-template-columns: 300px minmax(340px, 1fr) minmax(420px, 1.15fr);
-    flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: var(--gm-sources-w) minmax(340px, 1fr) var(--gm-detail-w, minmax(420px, 1.15fr));
+    flex: 1 1 auto; min-height: 0; position: relative;
     gap: 1px; background: var(--border-color);
 }
-.app-container.covers { grid-template-columns: 300px minmax(0, 1fr); }
-.app-container.covers.has-detail { grid-template-columns: 300px minmax(0, 1fr) minmax(420px, 0.8fr); }
+.app-container.covers { grid-template-columns: var(--gm-sources-w) minmax(0, 1fr); }
+.app-container.covers.has-detail { grid-template-columns: var(--gm-sources-w) minmax(340px, 1fr) var(--gm-detail-w, minmax(420px, 0.8fr)); }
 /* Nothing chosen: no empty third column. The games take its room, as two
    columns of rows once there's space for them. */
-.app-container:not(.has-detail) { grid-template-columns: 300px minmax(0, 1fr); }
+.app-container:not(.has-detail) { grid-template-columns: var(--gm-sources-w) minmax(0, 1fr); }
 .app-container:not(.has-detail) .detail-panel { display: none; }
 .app-container:not(.has-detail) .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); }
 .sidebar, .game-list, .detail-panel { background-color: var(--bg-secondary); overflow-y: auto; min-width: 0; padding: 0 20px 20px; }
+
+/* Adjustable columns (static/theme.js puts the widths you dragged to on <html>;
+   static/app.js draws the handles). Sources: --gm-col-sources, else this
+   size's default. Game details: --gm-detail-w, a whole track. */
+.app-container { --gm-sources-w: var(--gm-col-sources, var(--gm-sources-default, 300px)); }
+@media (min-width: 761px) {
+    html[data-sources="hidden"] .app-container { --gm-sources-w: 0px; --gm-tv-sources-w: 0px; }
+    html[data-sources="hidden"] .app-container .sidebar { visibility: hidden; padding: 0; overflow: hidden; }
+}
+.col-handle {
+    position: absolute; top: 0; bottom: 0; z-index: 20; width: 12px; margin-left: -6px;
+    cursor: col-resize; touch-action: none; background: none; border: 0; padding: 0;
+}
+.col-handle::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px;
+    background: transparent; transition: background-color 0.15s ease;
+}
+.col-handle:hover::after, .col-handle.dragging::after, .col-handle:focus-visible::after { background: var(--accent-pink); }
+.col-handle:focus-visible { outline-offset: -3px; }
+.col-handle[hidden] { display: none; }
+html.col-dragging, html.col-dragging * { cursor: col-resize !important; user-select: none; }
+@media (pointer: coarse) { .col-handle { width: 24px; margin-left: -12px; } .col-handle::after { left: 11px; } }
+/* A narrow Games column: the heading's buttons go under it rather than squash it */
+.game-list-header-title { flex-wrap: wrap; }
+.game-list-header-title h2 { white-space: nowrap; }
+.col-toggle { margin-left: auto; }
+.btn[hidden] { display: none; }
 .sidebar-header, .game-list-header {
     position: sticky; top: 0; z-index: 10; background-color: var(--bg-secondary); margin-bottom: 15px; padding-top: 20px;
 }
@@ -484,7 +511,7 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 /* ---------------------------------------------------------- narrower */
 /* Mid-size: sources and games; the chosen game takes the games' place */
 @media (max-width: 1199px) {
-    .app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail) { grid-template-columns: 260px minmax(0, 1fr); }
+    .app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail) { --gm-sources-default: 260px; grid-template-columns: var(--gm-sources-w) minmax(0, 1fr); }
     .app-container.has-detail .game-list { display: none; }
     .app-container:not(.has-detail) .detail-panel { display: none; }
     .rm-subbar .back-link { display: inline-flex; }
@@ -518,7 +545,7 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
     .gd-actions .gd-btn { flex: 1; justify-content: center; }
 }
 /* A TV: everything bigger, for reading from the sofa */
-@media (min-width: 1800px) { html { font-size: 17px; } :root { --rm-header-h: 64px; } .app-container { grid-template-columns: 380px minmax(420px, 1fr) minmax(560px, 1.15fr); } .app-container.covers, .app-container:not(.has-detail) { grid-template-columns: 380px minmax(0, 1fr); } .app-container.covers.has-detail { grid-template-columns: 380px minmax(0, 1fr) minmax(560px, 0.8fr); } .cover-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
+@media (min-width: 1800px) { html { font-size: 17px; } :root { --rm-header-h: 64px; } .app-container { --gm-sources-default: 380px; grid-template-columns: var(--gm-sources-w) minmax(420px, 1fr) var(--gm-detail-w, minmax(560px, 1.15fr)); } .app-container.covers.has-detail { grid-template-columns: var(--gm-sources-w) minmax(420px, 1fr) var(--gm-detail-w, minmax(560px, 0.8fr)); } .cover-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
 @media (min-width: 2600px) { html { font-size: 22px; } :root { --rm-header-h: 80px; } }
 
 /* TV mode (Settings > Appearance > Screen size, or a TV's own browser; static/theme.js
@@ -541,12 +568,12 @@ html[data-screen="tv"] .rm-menu { width: 22rem; }
 html[data-screen="tv"] .rm-subbar { padding: 0.6rem 1.4rem; }
 html[data-screen="tv"] .rm-subbar .kbd-hint { display: none; }
 @media (min-width: 1200px) {
-    html[data-screen="tv"] .app-container { grid-template-columns: 20rem minmax(0, 1fr) minmax(0, 1.15fr); }
-    html[data-screen="tv"] :is(.app-container.covers, .app-container:not(.has-detail)) { grid-template-columns: 20rem minmax(0, 1fr); }
-    html[data-screen="tv"] .app-container.covers.has-detail { grid-template-columns: 20rem minmax(0, 1fr) minmax(0, 1fr); }
+    html[data-screen="tv"] .app-container { grid-template-columns: var(--gm-tv-sources-w, 20rem) minmax(0, 1fr) minmax(0, 1.15fr); }
+    html[data-screen="tv"] :is(.app-container.covers, .app-container:not(.has-detail)) { grid-template-columns: var(--gm-tv-sources-w, 20rem) minmax(0, 1fr); }
+    html[data-screen="tv"] .app-container.covers.has-detail { grid-template-columns: var(--gm-tv-sources-w, 20rem) minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 1199px) and (min-width: 761px) {
-    html[data-screen="tv"] :is(.app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail)) { grid-template-columns: 18rem minmax(0, 1fr); }
+    html[data-screen="tv"] :is(.app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail)) { grid-template-columns: var(--gm-tv-sources-w, 18rem) minmax(0, 1fr); }
 }
 html[data-screen="tv"] :is(.sidebar, .game-list, .detail-panel) { padding: 0 1.4rem 1.4rem; }
 html[data-screen="tv"] :is(.sidebar-header, .game-list-header) { padding-top: 1.4rem; margin-bottom: 1rem; }

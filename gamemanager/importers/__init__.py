@@ -6,6 +6,7 @@ from .base import Importer, PlannedIntegration
 from .epic import EpicImporter
 from .files import EAImporter, SwitchImporter, UbisoftImporter
 from .gog import GOGImporter
+from .nintendo import NintendoImporter
 from .psn import PSNImporter
 from .retromanager import RetroManagerImporter
 from .steam import SteamImporter
@@ -21,6 +22,7 @@ IMPORTERS: dict[str, type[Importer]] = {
         EAImporter,
         PSNImporter,
         XboxImporter,
+        NintendoImporter,
         SwitchImporter,
         RetroManagerImporter,
     )
@@ -29,7 +31,7 @@ IMPORTERS: dict[str, type[Importer]] = {
 # Shown in the library filters and in Settings but not built yet. None at the moment.
 PLANNED: dict[str, PlannedIntegration] = {}
 
-SOURCE_ORDER = ["steam", "epic", "gog", "ubi", "ea", "psn", "xbox", "switch", "retro"]
+SOURCE_ORDER = ["steam", "epic", "gog", "ubi", "ea", "psn", "xbox", "nintendo", "switch", "retro"]
 
 
 def extra_defaults(key: str) -> dict[str, bool]:

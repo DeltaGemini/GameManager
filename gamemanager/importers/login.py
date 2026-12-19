@@ -92,7 +92,7 @@ class LoginImporter(Importer):
     def complete_login(self, pasted: str) -> str:
         if not self.vault.available:
             raise ImporterError("GameManager has no data folder to keep the login in (check GM_DB_PATH).")
-        code = extract_code(pasted, self.code_field)
+        code = self.extract(pasted)
         if not code:
             raise ImporterError(
                 f"That doesn't look like a {self.store_name} {self.code_name}. Copy the whole "
@@ -105,7 +105,16 @@ class LoginImporter(Importer):
                 self.vault.put(self.key, tokens)
         except (OSError, StorageUnavailable):
             raise ImporterError("Signed in, but the login could not be saved in the data folder.") from None
+        self.after_login()
         return f"Connected to {self.store_name}. The login is kept on the server only."
+
+    def extract(self, pasted: str) -> str | None:
+        """The one-time code in what the user pasted, or None. May raise
+        ImporterError with a more specific message."""
+        return extract_code(pasted, self.code_field)
+
+    def after_login(self) -> None:
+        """Called once the new login is saved."""
 
     def disconnect(self) -> bool:
         with lock_for(f"token:{self.key}"):

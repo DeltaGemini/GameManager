@@ -52,7 +52,20 @@ log = logging.getLogger("gamemanager.art")
 # Where pictures are taken from, best first. IGDB is the fallback for everything.
 # PlayStation's own picture is a square icon, so IGDB's box art is tried first.
 # SteamGridDB (community art, needs a key) is the last resort.
-ART_ORDER = ["steam", "gog", "epic", "xbox", "switch", "ubi", "ea", "retro", "igdb", "psn", "steamgriddb"]
+ART_ORDER = [
+    "steam",
+    "gog",
+    "epic",
+    "xbox",
+    "switch",
+    "nintendo",
+    "ubi",
+    "ea",
+    "retro",
+    "igdb",
+    "psn",
+    "steamgriddb",
+]
 SOURCE_LABELS = {
     "steam": "Steam",
     "gog": "GOG",
@@ -61,6 +74,7 @@ SOURCE_LABELS = {
     "psn": "PlayStation",
     "xbox": "Xbox",
     "switch": "Nintendo",
+    "nintendo": "Nintendo",
     "retro": "RetroManager",
     "steamgriddb": "SteamGridDB",
 }
@@ -180,7 +194,7 @@ class ArtService:
                     (e for e in entries if e["source"] == "steam" and e["external_id"].isdigit()), None
                 )
                 gog = next((e for e in entries if e["source"] == "gog" and e["external_id"].isdigit()), None)
-                switch = next((e for e in entries if e["source"] == "switch"), None)
+                switch = next((e for e in entries if e["source"] in ("switch", "nintendo")), None)
                 if steam and steam_ok:
                     steam_ok = self._steam(client, row["id"], steam)
                     self.sleep(STEAM_PAUSE)

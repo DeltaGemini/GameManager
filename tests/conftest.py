@@ -383,8 +383,14 @@ def igdb_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json=[])
 
 
+# Fake servers a test module adds for its own hosts, {host: handler}.
+EXTRA_HANDLERS: dict = {}
+
+
 def mock_client() -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host in EXTRA_HANDLERS:
+            return EXTRA_HANDLERS[request.url.host](request)
         if request.url.host in PICTURE_HOSTS:
             return picture_handler(request)
         if request.url.host == "store.steampowered.com" and request.url.path == "/api/appdetails":

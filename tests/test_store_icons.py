@@ -56,8 +56,9 @@ def test_sprite_is_safe_and_follows_the_theme():
 
 def test_every_source_has_its_own_icon():
     assert set(IMPORTERS) == set(SOURCE_ORDER)
+    shared = {"nintendo": "switch"}  # both Nintendo sources use the Switch icon
     for key in SOURCE_ORDER:
-        assert store_icon(key) == key, key
+        assert store_icon(key) == shared.get(key, key), key
     assert store_icon("someday-store") == SOURCE_FALLBACK
 
 

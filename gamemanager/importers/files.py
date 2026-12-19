@@ -291,7 +291,10 @@ class SwitchImporter(FileImporter):
     group = "console"
     short = "NSW"
     color = "#E8505B"
-    method = "Add games by hand on the Sync page, or upload a CSV or JSON list here. Nintendo has no API."
+    method = (
+        "Add games by hand on the Sync page, or upload a CSV or JSON list here. To import automatically, "
+        "connect the Nintendo Account source instead (unofficial)."
+    )
     supports_wishlist = True
     supports_dlc = True
     unconfigured_status = "manual"

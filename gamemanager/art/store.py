@@ -153,6 +153,19 @@ class ArtStore:
             (self.root / str(int(game_id)) / "cover-thumb.webp").unlink(missing_ok=True)
         self.db.execute("DELETE FROM art WHERE game_id = ? AND kind = ?", (game_id, kind))
 
+    def remove_partial(self) -> int:
+        """Delete pictures left half written when GameManager was stopped part way
+        through saving one (``*.part``). The picture they were for is fetched again.
+        Returns how many."""
+        if not self.root or not self.root.is_dir():
+            return 0
+        gone = 0
+        for pattern in ("*/*.part", f"{PREVIEWS}/*/*.part"):
+            for f in self.root.glob(pattern):
+                f.unlink(missing_ok=True)
+                gone += 1
+        return gone
+
     def preview_path(self, key: str) -> Path | None:
         if not self.root:
             return None

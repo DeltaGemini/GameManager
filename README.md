@@ -384,6 +384,14 @@ release year) for every game. **Settings → Art and details** switches it, and
 screenshots, on or off, shows the disk space used, and has **Fetch now**,
 **Look at every game again** and **Remove all pictures**.
 
+- **Restarts.** A run keeps going until no game is waiting (or a store starts
+  limiting requests). Progress is saved game by game, so if the container is
+  stopped or recreated part way (Compose Up with a new image), pictures
+  already saved are kept and never fetched again, half-written files are
+  removed, and the run carries on by itself about 15 seconds after
+  GameManager starts. Settings → Art and details shows when a run was cut
+  short.
+
 - **Where from.** Each game's own store first, in the order Steam, GOG, Epic,
   Xbox, Nintendo (Switch games), then RetroManager's own pictures (retro
   games), then IGDB (when it's switched on), and SteamGridDB last (only with a

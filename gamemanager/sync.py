@@ -49,6 +49,9 @@ class SyncService:
         self._thread: threading.Thread | None = None
         self.art_store = ArtStore(db, config.data_dir)
         self.art = ArtService(db, self.art_store, self.settings, self._client_factory, config=config)
+        self.art.should_stop = self._stop.is_set
+        self._art_idle = threading.Event()
+        self._art_idle.set()
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
@@ -144,27 +147,64 @@ class SyncService:
 
     # ------------------------------------------------------------------ art
     def fetch_art(self) -> None:
-        """Store details and pictures, with IGDB between them filling what the stores lack."""
+        """Store details and pictures, with IGDB between them filling what the stores lack.
+
+        Works in batches until no game is waiting, or until a batch gets no further
+        (a store limiting requests). While it runs its status is "running", so if the
+        container is stopped part way, the next start sees that and carries on."""
         with self._lock:
             if ART_KEY in self._running:
                 return
             self._running.add(ART_KEY)
+            self._art_idle.clear()
         try:
-            looked = self.art.collect()
-            if self.settings.get("metadata_enabled"):
-                self.fetch_metadata()
-            saved = self.art.download()
-            if self.art.enabled:
-                pending = self.art.pending()
-                msg = f"Looked up {looked} games and saved {saved} pictures."
-                if pending:
-                    msg += f" {pending} games wait for the next run."
-                self._record(ART_KEY, "ok", msg, synced=True)
+            if not self.art.enabled:
+                return
+            self.mark(ART_KEY, "running", f"Started {_now()} UTC.")
+            looked = saved = 0
+            pending = self.art.pending()
+            while True:
+                looked += self.art.collect()
+                if self.settings.get("metadata_enabled") and not self._stop.is_set():
+                    self.fetch_metadata()
+                saved += self.art.download()
+                before, pending = pending, self.art.pending()
+                if self._stop.is_set() or not pending or pending >= before:
+                    break
+            msg = f"Looked up {looked} games and saved {saved} pictures."
+            if self._stop.is_set() and pending:
+                self.mark(
+                    ART_KEY,
+                    "interrupted",
+                    f"{msg} GameManager was stopped with {pending} games left; "
+                    "it carries on when it starts again.",
+                )
+                return
+            if pending:
+                msg += f" {pending} games wait for the next run."
+            self._record(ART_KEY, "ok", msg, synced=True)
         except Exception as exc:  # keep the scheduler alive
             log.exception("Fetching art failed")
             self._record(ART_KEY, "error", f"Unexpected error: {type(exc).__name__}")
         finally:
             self._running.discard(ART_KEY)
+            self._art_idle.set()
+
+    def art_interrupted(self) -> bool:
+        """True when the last art run didn't finish: GameManager was stopped (or the
+        container recreated) while it ran."""
+        return self.state(ART_KEY)["status"] in ("running", "interrupted") and not self.is_running(ART_KEY)
+
+    def resume_art(self) -> bool:
+        """Carry on with an art run cut short by a restart. Returns True if it ran."""
+        if not self.art_interrupted():
+            return False
+        if not self.art.enabled:
+            self.mark(ART_KEY, "never", None)
+            return False
+        log.info("Carrying on with pictures and details left from before the restart")
+        self.fetch_art()
+        return True
 
     # -------------------------------------------------------------- metadata
     def fetch_metadata(self, limit: int = 50) -> int:
@@ -174,6 +214,8 @@ class SyncService:
         done = 0
         try:
             for row in self.library.games_needing_metadata(limit):
+                if self._stop.is_set():
+                    break
                 meta = client.lookup(row["title"])
                 if meta is None:
                     self.db.execute(
@@ -211,14 +253,22 @@ class SyncService:
     def start(self) -> None:
         if self._thread is not None:
             return
+        # Nothing is running yet, so anything half written is left from before.
+        self.art_store.remove_partial()
         self._thread = threading.Thread(target=self._loop, name="gm-sync", daemon=True)
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, wait: float = 5.0) -> None:
+        """Ask the background work to stop, and give an art run a moment to end
+        cleanly between two games (Docker allows 10 seconds before it kills)."""
         self._stop.set()
+        self._art_idle.wait(wait)
 
     def _loop(self) -> None:
         self._stop.wait(15)
+        if not self._stop.is_set() and self.art_interrupted() and not self.due():
+            # A scheduled sync runs the art job itself, so only resume here otherwise.
+            self.run_in_background(self.resume_art)
         while not self._stop.is_set():
             try:
                 if self.due():

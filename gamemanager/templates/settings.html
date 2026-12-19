@@ -9,6 +9,7 @@
     <nav aria-label="Settings sections" class="settings-nav">
       <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Appearance</span><span class="tiny muted">Colour theme</span><span aria-hidden="true">🎨</span></a>
       <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span><span aria-hidden="true">🔧</span></a>
+      <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span><span aria-hidden="true">🖼️</span></a>
       {% for label, items in groups %}
       <div class="rowlabel">{{ label }}</div>
       {% for it in items %}
@@ -44,6 +45,25 @@
         <div class="note"><span aria-hidden="true">🔒</span><span>Keys and addresses entered in Settings are kept in an owner-only file in the server's data volume; values in the server's env file still work and are used when nothing is entered here. Either way they are never shown here, never stored in the library database and never committed to the code repository.</span></div>
         <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
       </form>
+      {% elif section == 'art' %}
+      <section class="panel detailcard" aria-labelledby="art-h">
+        <h2 class="panel-title" id="art-h">Art and details</h2>
+        <p class="muted small">After each sync GameManager fetches covers, banners, logos and screenshots, plus a description, genre, developer and release year. Each game's own store comes first (Steam, then GOG, then Epic); IGDB fills whatever the stores don't have, when it's switched on under General. Pictures are downloaded once, made smaller and kept on the server, so pages load quickly and work when a store is down.</p>
+        {% if not art.can_store %}<p class="small txt-err">GameManager has no data folder to keep pictures in. Check that the data volume is mounted at /data.</p>{% endif %}
+        <form method="post" action="/settings/art">
+          {{ toggle('enabled', art.enabled, 'Fetch pictures and details', 'From Steam, GOG and Epic. No keys needed; these are the stores\' own public addresses, which are unofficial and could change.') }}
+          {{ toggle('screenshots', art.screenshots, 'Include screenshots', 'Up to 4 a game. Leave off to use about a third of the disk space.') }}
+          <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
+        </form>
+        <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ art.pictures }} pictures, {{ art.size_mb }} MB</span></div>
+        <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if art.running %}Running now…{% elif art.state.last_sync_at %}{{ art.state.last_sync_at }} UTC. {{ art.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
+        {% if art.pending %}<div class="genrow"><span class="strong">Waiting</span><span class="muted small">{{ art.pending }} games. Steam allows about 200 look-ups every 5 minutes, so a big library takes a few runs.</span></div>{% endif %}
+        <div class="actions">
+          <form method="post" action="/settings/art/run"><button class="btn btn-secondary" type="submit">Fetch now</button></form>
+          <form method="post" action="/settings/art/refresh"><button class="btn btn-secondary" type="submit">Look at every game again</button></form>
+          <form method="post" action="/settings/art/clear"><button class="btn btn-secondary" type="submit">Remove all pictures</button></form>
+        </div>
+      </section>
       {% else %}
       <div class="panel detailcard">
         <div class="settings-head"><span class="sq src-{{ sel.key }}"></span><h2>{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></div>

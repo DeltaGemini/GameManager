@@ -11,6 +11,9 @@ DEFAULTS: dict[str, Any] = {
     "show_dlc": True,
     "sync_hours": 6,
     "metadata_enabled": False,
+    # Pictures and details from the stores, kept in the data volume.
+    "art_enabled": True,
+    "art_screenshots": True,
 }
 
 

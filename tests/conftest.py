@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
@@ -166,8 +167,52 @@ def gog_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+def picture(width: int = 1200, height: int = 1800, fmt: str = "JPEG") -> bytes:
+    """A made-up picture: a flat colour."""
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (40, 90, 160)).save(out, fmt)
+    return out.getvalue()
+
+
+PICTURE_REQUESTS: list[str] = []
+
+
+def picture_handler(request: httpx.Request) -> httpx.Response:
+    """Store and IGDB picture hosts. A path with 'missing' or a Steam logo for
+    the wishlisted game is not there, as happens for real."""
+    url = str(request.url)
+    PICTURE_REQUESTS.append(url)
+    if "missing" in url or url.endswith("/910010/logo.png"):
+        return httpx.Response(404, text="Not found")
+    if "hero" in url or "_bg" in url or "-bg" in url:
+        return httpx.Response(200, content=picture(3840, 1240), headers={"content-type": "image/jpeg"})
+    if url.endswith(".png"):
+        return httpx.Response(200, content=picture(640, 360, "PNG"), headers={"content-type": "image/png"})
+    return httpx.Response(200, content=picture(), headers={"content-type": "image/jpeg"})
+
+
+PICTURE_HOSTS = (
+    "shared.akamai.steamstatic.com",
+    "images.gog-statics.com",
+    "images.igdb.com",
+    "cdn1.epicgames.com",
+)
+
+
 def mock_client() -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host in PICTURE_HOSTS:
+            return picture_handler(request)
+        if request.url.host == "store.steampowered.com" and request.url.path == "/api/appdetails":
+            appid = request.url.params.get("appids")
+            details = load_fixture("steam_appdetails.json")
+            return httpx.Response(200, json={appid: details.get(appid, {"success": False})})
+        if request.url.host == "api.gog.com" and request.url.path.startswith("/v2/games/"):
+            if request.url.path.endswith("/1001"):
+                return httpx.Response(200, json=load_fixture("gog_v2_game.json"))
+            return httpx.Response(404, json={})
         if request.url.host == "api.steampowered.com":
             return steam_handler(request)
         if request.url.host.endswith("epicgames.com"):
@@ -193,7 +238,15 @@ def mock_client() -> httpx.Client:
 def reset_broken():
     for k in BROKEN:
         BROKEN[k] = False
+    PICTURE_REQUESTS.clear()
     yield
+
+
+def public_resolver(host: str, port: int) -> list[str]:
+    """Every test host counts as on the internet, except ones named *.lan."""
+    home = "192.168.1.20"  # personal-data: allow (made-up test address)
+    internet = "93.184.216.34"  # personal-data: allow (example.com's public address)
+    return [home] if host.endswith(".lan") else [internet]
 
 
 @pytest.fixture
@@ -212,7 +265,10 @@ def env(tmp_path):
 @pytest.fixture
 def service(env):
     cfg = load_config(env)
-    return SyncService(cfg, Database(":memory:"), client_factory=mock_client)
+    svc = SyncService(cfg, Database(":memory:"), client_factory=mock_client)
+    svc.art.resolver = public_resolver
+    svc.art.sleep = lambda seconds: None
+    return svc
 
 
 @pytest.fixture

@@ -1,0 +1,11 @@
+{"description": "<p>Ring the <b>copper</b> bells.</p><p>&nbsp;A fictional game.</p>",
+ "_links": {
+   "boxArtImage": {"href": "https://images.gog-statics.com/0a1b2c3d.jpg"},
+   "galaxyBackgroundImage": {"href": "https://images.gog-statics.com/fake-copper-bg.jpg"},
+   "logo": {"href": "https://images.gog-statics.com/fake-copper-logo.png"}},
+ "_embedded": {
+   "product": {"id": 1001, "title": "Copper Saints", "globalReleaseDate": "2019-05-01T00:00:00+02:00"},
+   "developers": [{"name": "Bellfoundry Games"}],
+   "tags": [{"name": "Adventure", "level": 2}, {"name": "Puzzle", "level": 1}],
+   "screenshots": [{"_links": {"self": {"href": "https://images.gog-statics.com/fake-copper-ss1_{formatter}.jpg", "templated": true}}}]
+ }}

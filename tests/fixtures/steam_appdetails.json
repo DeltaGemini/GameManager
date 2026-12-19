@@ -1,0 +1,11 @@
+{"910001": {"success": true, "data": {
+  "name": "Starfall Drift",
+  "short_description": "A <b>made-up</b> racing game among the stars.",
+  "developers": ["Made-up Studio"],
+  "genres": [{"id": "9", "description": "Racing"}, {"id": "23", "description": "Indie"}],
+  "release_date": {"coming_soon": false, "date": "3 Mar, 2021"},
+  "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/910001/header.jpg",
+  "screenshots": [
+    {"id": 0, "path_full": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/910001/ss_1.jpg"},
+    {"id": 1, "path_full": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/910001/ss_2.jpg"}
+  ]}}}

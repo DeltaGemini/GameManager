@@ -60,6 +60,21 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL
 );
 
+-- Pictures downloaded into the data volume (<data dir>/media/<game id>/...).
+CREATE TABLE IF NOT EXISTS art (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,                         -- cover, hero, logo, header, screenshot
+    n INTEGER NOT NULL DEFAULT 0,               -- screenshots: 1..4
+    source TEXT NOT NULL,                       -- steam, gog, epic, igdb...
+    source_url TEXT NOT NULL,
+    file TEXT NOT NULL,                         -- relative to <data dir>/media
+    width INTEGER,
+    height INTEGER,
+    bytes INTEGER,
+    fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (game_id, kind, n)
+);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error
@@ -68,6 +83,17 @@ CREATE TABLE IF NOT EXISTS integration_state (
     last_count INTEGER
 );
 """
+
+
+# Columns added after the first release, for databases made before them.
+MIGRATIONS = {
+    "entries": {"images": "TEXT"},  # JSON {kind: url} the store gave for this entry
+    "games": {
+        "igdb_images": "TEXT",  # JSON {kind: url} from IGDB, used where the stores have none
+        "store_checked_at": "TEXT",  # when the store details were last fetched
+        "art_checked_at": "TEXT",  # when pictures were last fetched; NULL = look again
+    },
+}
 
 
 class Database:
@@ -84,6 +110,14 @@ class Database:
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._lock = threading.RLock()
         self._conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        for table, columns in MIGRATIONS.items():
+            have = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+            for name, decl in columns.items():
+                if name not in have:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

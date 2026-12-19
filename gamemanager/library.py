@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from dataclasses import dataclass, field
 
+from .art.store import Picture, load_pictures
 from .db import Database
 from .importers import SOURCE_ORDER, source_info
 from .importers.base import ImportedItem
@@ -34,6 +36,38 @@ class Game:
     cover_url: str | None
     system: str | None
     entries: list[dict] = field(default_factory=list)
+    pictures: dict[tuple[str, int], Picture] = field(default_factory=dict)
+
+    def picture(self, kind: str, n: int = 0) -> Picture | None:
+        return self.pictures.get((kind, n))
+
+    @property
+    def cover_src(self) -> str | None:
+        """The cover to show: the one kept on the server, else IGDB's address (older data)."""
+        pic = self.picture("cover")
+        return pic.url if pic else self.cover_url
+
+    @property
+    def banner_src(self) -> str | None:
+        """A wide picture for a list row: the store header, else the cover."""
+        pic = self.picture("header")
+        return pic.url if pic else self.cover_src
+
+    @property
+    def screenshots(self) -> list[Picture]:
+        return [p for (k, _), p in sorted(self.pictures.items()) if k == "screenshot"]
+
+    @property
+    def art_credits(self) -> list[str]:
+        """Where the pictures came from, for the game page."""
+        from .art.service import SOURCE_LABELS
+
+        seen: list[str] = []
+        for p in self.pictures.values():
+            label = SOURCE_LABELS.get(p.source) or source_info(p.source)["label"]
+            if label not in seen:
+                seen.append(label)
+        return seen
 
     @property
     def sources(self) -> list[str]:
@@ -88,6 +122,9 @@ class Library:
         for e in self.db.query("SELECT * FROM entries ORDER BY source, id"):
             if e["game_id"] in games:
                 games[e["game_id"]].entries.append(dict(e))
+        for game_id, pictures in load_pictures(self.db).items():
+            if game_id in games:
+                games[game_id].pictures = pictures
         return [g for g in games.values() if g.entries]
 
     def get(self, game_id: int) -> Game | None:
@@ -98,6 +135,7 @@ class Library:
         game.entries = [
             dict(e) for e in self.db.query("SELECT * FROM entries WHERE game_id = ? ORDER BY id", (game_id,))
         ]
+        game.pictures = load_pictures(self.db, game_id).get(game_id, {})
         return game
 
     def dlc_for(self, game_id: int) -> list[dict]:
@@ -233,6 +271,10 @@ class Library:
                 (keep_id, drop_id),
             )
             c.execute("DELETE FROM games WHERE id = ?", (drop_id,))
+            # The other game's entries may offer pictures or details this one lacks.
+            c.execute(
+                "UPDATE games SET store_checked_at = NULL, art_checked_at = NULL WHERE id = ?", (keep_id,)
+            )
         return True
 
     def keep_separate(self, a_id: int, b_id: int) -> None:
@@ -285,6 +327,7 @@ class Library:
                         "last_seen_at = datetime('now') WHERE id = ?",
                         (item.title, item.status, item.store_url, item.platform, existing["id"]),
                     )
+                    self._offer_images(c, existing["id"], existing["game_id"], item.images)
                     ext_to_game[item.external_id] = existing["game_id"]
                     res.updated += 1
                 else:
@@ -346,11 +389,40 @@ class Library:
                 ),
             ).lastrowid
         c.execute(
-            "INSERT INTO entries(game_id, source, external_id, title, status, store_url, platform) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (game_id, source, item.external_id, item.title, item.status, item.store_url, item.platform),
+            "INSERT INTO entries(game_id, source, external_id, title, status, store_url, platform, images) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                game_id,
+                source,
+                item.external_id,
+                item.title,
+                item.status,
+                item.store_url,
+                item.platform,
+                json.dumps(item.images, sort_keys=True) if item.images else None,
+            ),
         )
+        # A new entry may bring pictures or details: look at the game again.
+        c.execute("UPDATE games SET store_checked_at = NULL, art_checked_at = NULL WHERE id = ?", (game_id,))
         return game_id
+
+    @staticmethod
+    def _offer_images(c: sqlite3.Connection, entry_id: int, game_id: int, images: dict[str, str]) -> None:
+        """Keep the pictures an import offers for an entry, keeping extras found later
+        (screenshots from a store page), and look again when they change."""
+        if not images:
+            return
+        row = c.execute("SELECT images FROM entries WHERE id = ?", (entry_id,)).fetchone()
+        try:
+            current = json.loads(row["images"]) if row and row["images"] else {}
+        except ValueError:
+            current = {}
+        merged = {**current, **images}
+        if merged != current:
+            c.execute(
+                "UPDATE entries SET images = ? WHERE id = ?", (json.dumps(merged, sort_keys=True), entry_id)
+            )
+            c.execute("UPDATE games SET art_checked_at = NULL WHERE id = ?", (game_id,))
 
     @staticmethod
     def _drop_if_orphan(c: sqlite3.Connection, game_id: int) -> None:
@@ -369,13 +441,21 @@ class Library:
         description: str | None,
         cover_url: str | None,
         dlc: list[tuple[str, str]],
+        images: dict[str, str] | None = None,
     ) -> None:
+        """IGDB's details. The stores come first, so these only fill empty fields."""
         with self.db.tx() as c:
             c.execute(
-                "UPDATE games SET igdb_id = ?, year = COALESCE(year, ?), genre = COALESCE(?, genre), developer = COALESCE(?, developer), "
-                "description = COALESCE(?, description), cover_url = COALESCE(?, cover_url), metadata_at = datetime('now') WHERE id = ?",
+                "UPDATE games SET igdb_id = ?, year = COALESCE(year, ?), genre = COALESCE(genre, ?), "
+                "developer = COALESCE(developer, ?), description = COALESCE(description, ?), "
+                "cover_url = COALESCE(?, cover_url), metadata_at = datetime('now') WHERE id = ?",
                 (igdb_id, year, genre, developer, description, cover_url, game_id),
             )
+            if images:
+                c.execute(
+                    "UPDATE games SET igdb_images = ?, art_checked_at = NULL WHERE id = ?",
+                    (json.dumps(images, sort_keys=True), game_id),
+                )
             c.execute("DELETE FROM known_dlc WHERE game_id = ?", (game_id,))
             for name, kind in dlc:
                 c.execute(

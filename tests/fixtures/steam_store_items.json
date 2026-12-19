@@ -1,4 +1,9 @@
 {"response": {"store_items": [
-  {"appid": 910010, "name": "Ashen Choir", "type": 0},
+  {"appid": 910001, "name": "Starfall Drift", "type": 0,
+   "basic_info": {"short_description": "Drift between &quot;fictional&quot; stars.", "developers": [{"name": "Made-up Studio"}]},
+   "assets": {"asset_url_format": "steam/apps/910001/${FILENAME}?t=1", "library_capsule": "library_600x900.jpg",
+              "library_hero": "a1b2c3/library_hero.jpg", "header": "header.jpg"}},
+  {"appid": 910010, "name": "Ashen Choir", "type": 0,
+   "assets": {"asset_url_format": "steam/apps/910010/${FILENAME}", "library_capsule": "library_600x900.jpg"}},
   {"appid": 910011, "name": "Hollow Lantern: Sunken Bells", "type": 4, "related_items": {"parent_appid": 910002}}
 ]}}

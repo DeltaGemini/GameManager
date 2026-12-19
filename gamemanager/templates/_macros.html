@@ -5,9 +5,9 @@
 
 {% macro cover(g, pal, kind_label, big=False) -%}
 <div class="cov pal-{{ pal }}{% if big %} big{% endif %}">
-  {% if g.cover_url %}<img src="{{ g.cover_url }}" alt="" loading="lazy">{% endif %}
+  {% if g.cover_src %}<img src="{{ g.cover_src }}" alt="" loading="lazy">{% endif %}
   <div class="cov-top"><span>{{ g.year or '' }}</span><span>{{ kind_label }}</span></div>
-  {% if not g.cover_url %}<div class="cov-title">{{ g.title }}</div>{% endif %}
+  {% if not g.cover_src %}<div class="cov-title">{{ g.title }}</div>{% endif %}
 </div>
 {%- endmacro %}
 

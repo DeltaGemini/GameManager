@@ -1,6 +1,6 @@
 """Steam importer, using the official Steam Web API.
 
-Needs STEAM_API_KEY and STEAM_ACCOUNT_ID in the server env file. The account
+Needs STEAM_API_KEY and STEAM_ACCOUNT_ID, entered in Settings or set in the server env file. The account
 can be given as the 17-digit number, a profile address, a custom profile name,
 or the older STEAM_0:x:y and [U:1:n] forms; it is turned into the 17-digit
 number before calling Steam. The profile's game details must be public.
@@ -59,10 +59,16 @@ class SteamImporter(Importer):
     group = "pc"
     short = "STEAM"
     color = "#66A3D9"
-    method = "Official Steam Web API. API key and account ID come from the server env file."
+    method = (
+        "Official Steam Web API. API key and account ID are entered here (or come from the server env file)."
+    )
     credentials = (
-        Credential("API key", "STEAM_API_KEY"),
-        Credential("Account ID", "STEAM_ACCOUNT_ID"),
+        Credential("API key", "STEAM_API_KEY", hint="From steamcommunity.com/dev/apikey"),
+        Credential(
+            "Account ID",
+            "STEAM_ACCOUNT_ID",
+            hint="Your 17-digit Steam ID, or your custom profile name",
+        ),
     )
     supports_wishlist = True
     supports_dlc = False  # The public API does not list owned DLC; see README.

@@ -1,8 +1,11 @@
 """Configuration read from the environment.
 
-Secrets (API keys, tokens, account IDs) are only ever read from environment
-variables, which come from an env file that lives on the server and is never
-committed. They are never written to the database and never rendered in a page.
+Connector values (API keys, account IDs, addresses) come from two places:
+the Settings page, which keeps them in ``<data dir>/settings/connectors.json``
+in the server's data volume (owner-only), and environment variables from the
+server's env file. A value saved in Settings wins; clearing it there falls back
+to the environment. Neither is ever committed, written to the library
+database or rendered in a page.
 """
 
 from __future__ import annotations
@@ -10,6 +13,8 @@ from __future__ import annotations
 import ipaddress
 import os
 from dataclasses import dataclass, field
+
+from .vault import JsonVault, lock_for
 
 DEFAULT_ALLOWED_NETWORKS = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10"
 
@@ -26,16 +31,67 @@ class Config:
     # Empty (an in-memory database with no GM_DATA_DIR) means nothing is stored.
     data_dir: str = ""
 
+    # --------------------------------------------------- connector values
+    def _store(self):
+        return JsonVault(self.data_dir, "settings")
+
+    @property
+    def can_store(self) -> bool:
+        return bool(self.data_dir)
+
+    def stored_values(self) -> dict[str, str]:
+        if not self.data_dir:
+            return {}
+        doc = self._store().get(CONNECTORS_FILE) or {}
+        return {k: v for k, v in doc.items() if isinstance(k, str) and isinstance(v, str) and v.strip()}
+
+    def save_values(self, changes: dict[str, str | None]) -> None:
+        """Save values entered in Settings. ``None`` or blank clears one (back to the env file)."""
+        store = self._store()
+        with lock_for_settings():
+            doc = self.stored_values()
+            for name, value in changes.items():
+                if value is None or not value.strip():
+                    doc.pop(name, None)
+                else:
+                    doc[name] = value.strip()
+            if doc:
+                store.put(CONNECTORS_FILE, doc)
+            else:
+                store.delete(CONNECTORS_FILE)
+
+    def source(self, name: str) -> str | None:
+        """Where a value comes from: 'settings', 'env' or None. Never the value itself."""
+        if name in self.stored_values():
+            return "settings"
+        if _clean(self.env.get(name, "")):
+            return "env"
+        return None
+
     def secret(self, name: str) -> str:
-        """Return a secret value for use by an importer. Never render this."""
-        value = self.env.get(name, "").strip()
-        # Values pasted with quotes around them (KEY="value") keep the quotes in some env editors.
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1].strip()
-        return value
+        """Return a value for use by an importer. Never render this."""
+        stored = self.stored_values().get(name)
+        if stored:
+            return _clean(stored)
+        return _clean(self.env.get(name, ""))
 
     def has(self, name: str) -> bool:
         return bool(self.secret(name))
+
+
+CONNECTORS_FILE = "connectors"
+
+
+def lock_for_settings():
+    return lock_for("settings/" + CONNECTORS_FILE)
+
+
+def _clean(value: str) -> str:
+    value = value.strip()
+    # Values pasted with quotes around them (KEY="value") keep the quotes in some env editors.
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1].strip()
+    return value
 
 
 def parse_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:

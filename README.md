@@ -25,10 +25,15 @@ to each store page and to the matching RetroManager entry, and answers
   name, is offered for merging. Merges survive later syncs.
 - **Sync**: each integration's status, last sync and a "Sync now" button, plus
   a form to add games by hand (Switch, discs, anything without an importer).
-- **Settings**: every integration in one place. Credentials are shown only as
-  SET, MISSING or EXPIRED OR REJECTED, never their values. Per-integration
-  switches for enabled, wishlist and DLC; general switches for showing DLC,
-  IGDB metadata and the auto-sync schedule.
+- **Settings**: every integration in one place, set up from the page itself:
+  type in the Steam key and account, RetroManager's address and profile, or
+  the IGDB client ID and secret, then **Save and test**. Values are shown only
+  as SET (saved here, or from the env file), MISSING or EXPIRED OR REJECTED,
+  never their values. Per-integration switches for enabled, wishlist and DLC;
+  general switches for showing DLC, IGDB metadata and the auto-sync schedule.
+  On a phone, Settings shows its list of sections first (Appearance, General,
+  each integration) and then just the one you pick, with "All settings" to go
+  back.
 - **Themes**: the same eleven colour themes as RetroManager (Midnight,
   Daylight, Black, Slate, Terminal, Sepia, Switch, Switch Light, Starship
   Panels, Starship Panels · Blue, Starship Bridge · 1960s), from the 🎨 Theme
@@ -65,9 +70,11 @@ This repository must never contain personal details: no names, emails,
 account or Steam IDs, API keys, tokens, library exports, hostnames or IP
 addresses.
 
-- Secrets and addresses live only in `.env` on the server (gitignored). The app
-  reads them from the environment and never stores them in the database or
-  shows them in a page.
+- Keys and addresses typed into Settings are kept in one owner-only file in
+  the data volume (`/data/settings/connectors.json`), never in the library
+  database, never shown in a page (only SET, MISSING or REJECTED) and never in
+  git. Values in `.env` on the server (gitignored) still work: a value saved in
+  Settings wins, and clearing it there falls back to `.env`.
 - Store logins (Epic, GOG) are kept as owner-only files in the data volume
   (`/data/tokens/`), never in the library database, never shown in a page,
   never written to the logs (the HTTP client's request log is switched off
@@ -111,6 +118,8 @@ You need Docker with the Compose plugin on the server.
 3. Edit `.env`:
    - `GM_BIND_ADDRESS`: the server's address on your home network. Leave it as
      `127.0.0.1` for a first test on the server itself.
+   - The integration values below are optional here: you can type them into
+     GameManager's Settings page instead once it is running.
    - `STEAM_API_KEY` and `STEAM_ACCOUNT_ID` (see "Steam" below).
    - `RETROMANAGER_URL`, plus `RETROMANAGER_PROFILE` if RetroManager's login
      is on (see "RetroManager" below).
@@ -198,7 +207,8 @@ Keep backups on the server or your own storage, never in this repository.
    number from any of these.
 3. In Steam, Profile → Privacy Settings, set **Game details** so the API can
    read it: set it to Public.
-4. Put both in `.env` as `STEAM_API_KEY` and `STEAM_ACCOUNT_ID`.
+4. In GameManager, open **Settings → Steam**, type both in and press **Save and
+   test**. (Or put them in `.env` as `STEAM_API_KEY` and `STEAM_ACCOUNT_ID`.)
 
 Owned games and the wishlist are imported. The public Web API does not list
 which DLC you own, so owned Steam DLC is not shown yet; DLC lists from IGDB
@@ -279,7 +289,7 @@ whose ROM file exists are imported, with their system name, release year,
 developer, genre and description. Each game links back to its page in
 RetroManager (`<address>/?system=<system>&game=<rom path>`).
 
-- Set `RETROMANAGER_URL` to RetroManager's address as the GameManager
+- In **Settings → RetroManager** (or `.env`), set the address (`RETROMANAGER_URL`) to RetroManager's address as the GameManager
   container can reach it, for example `http://<server-address>:5000`.
 - If RetroManager's login is on, set `RETROMANAGER_PROFILE` to a **player**
   profile. Players sign in without a PIN, and a player can only read the
@@ -297,8 +307,9 @@ the address and port: anything after it (such as `/shelf`) is ignored.
 
 1. Register an application at <https://dev.twitch.tv/console/apps> (category
    "Application Integration", OAuth redirect `http://localhost`).
-2. Put the client ID and a new client secret in `.env` as `IGDB_CLIENT_ID` and
-   `IGDB_CLIENT_SECRET`.
+2. Type the client ID and a new client secret into **Settings → Metadata
+   (IGDB)** and press **Save and test** (or put them in `.env` as
+   `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET`).
 3. In GameManager, Settings → General, switch on **Fetch covers and details
    from IGDB**. Details are fetched after each sync, 50 games at a time.
 

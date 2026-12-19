@@ -145,3 +145,14 @@
     }, 150);
   });
 })();
+
+// Settings on a phone: with no section chosen only the list shows, so none of
+// it should look chosen (a wide screen shows Appearance beside the list).
+(function () {
+  var nav = document.querySelector(".settings:not(.picked) .settings-nav");
+  if (!nav || !window.matchMedia("(max-width: 760px)").matches) return;
+  nav.querySelectorAll(".active").forEach(function (a) {
+    a.classList.remove("active");
+    a.removeAttribute("aria-current");
+  });
+})();

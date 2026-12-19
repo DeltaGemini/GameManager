@@ -2,40 +2,90 @@
 {% from "_macros.html" import toggle %}
 {% block title %}Settings · GameManager{% endblock %}
 {% block content %}
-<section aria-labelledby="page-h" class="page">
+<section aria-labelledby="page-h" class="page{% if picked %} settings-picked{% endif %}">
   <div class="page-title"><h1 id="page-h">Settings</h1></div>
-  <p class="page-intro">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Credentials are only ever shown as set, missing or rejected, never their values.</p>
-  <div class="settings">
-    <nav aria-label="Integrations" class="settings-nav">
-      <a class="system-item" href="#appearance"><span class="sq sq-accent"></span><span class="system-name">Appearance</span><span aria-hidden="true">🎨</span></a>
+  <p class="page-intro">Manage every integration: store APIs, RetroManager, manual entries and the metadata service. Keys, IDs and addresses are entered here and only ever shown as set, missing or rejected, never their values.</p>
+  <div class="settings{% if picked %} picked{% endif %}">
+    <nav aria-label="Settings sections" class="settings-nav">
+      <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">Appearance</span><span class="tiny muted">Colour theme</span><span aria-hidden="true">🎨</span></a>
+      <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}><span class="sq sq-accent"></span><span class="system-name">General</span><span class="tiny muted">DLC, metadata, auto-sync</span><span aria-hidden="true">🔧</span></a>
       {% for label, items in groups %}
       <div class="rowlabel">{{ label }}</div>
       {% for it in items %}
-      <a class="system-item{% if it.key == sel.key %} active{% endif %}" href="/settings?i={{ it.key }}"{% if it.key == sel.key %} aria-current="page"{% endif %}>
+      <a class="system-item{% if it.key == section %} active{% endif %}" href="/settings?i={{ it.key }}"{% if it.key == section %} aria-current="page"{% endif %}>
         <span class="sq src-{{ it.key }}"></span><span class="system-name">{{ it.info.label }}</span><span class="rm-dot st-{{ it.status_cls }}" aria-hidden="true"></span><span class="tiny muted">{{ it.status }}</span>
       </a>
       {% endfor %}
       {% endfor %}
     </nav>
     <div class="settings-main">
+      <a class="settings-back btn btn-secondary btn-small" href="/settings">‹ All settings</a>
+      {% if section == 'appearance' %}
       <section class="panel detailcard" id="appearance" aria-labelledby="appearance-h">
         <h2 class="panel-title" id="appearance-h">Appearance</h2>
         <p class="muted small">The same colour themes as RetroManager. Your choice is remembered in this browser, so a TV and a phone can each have their own.</p>
         <div class="rm-set-themes" role="radiogroup" aria-label="Colour theme" data-theme-picker></div>
         <noscript><p class="small muted">Choosing a theme needs JavaScript.</p></noscript>
       </section>
+      {% elif section == 'general' %}
+      <form class="panel detailcard" method="post" action="/settings/general">
+        <input type="hidden" name="i" value="general">
+        <h2 class="panel-title">General</h2>
+        <div class="genrow"><span class="stack"><span class="strong">Network access</span><span class="small muted">Listens on the home network only. No port forwarding, no remote access, no login page.</span></span><span class="status st-ok">HOME NETWORK ONLY</span></div>
+        {{ toggle('show_dlc', general.show_dlc, 'Show DLC and expansions', 'Listed on each game page and counted on covers.') }}
+        {{ toggle('metadata_enabled', general.metadata_enabled, 'Fetch covers and details from IGDB', 'Needs the IGDB client ID and secret, entered under Metadata (IGDB).') }}
+        <label class="genrow"><span class="strong">Auto-sync</span>
+          <select name="sync_hours">
+            {% for v, l in [(1, 'Every hour'), (6, 'Every 6 hours'), (24, 'Once a day'), (0, 'Off')] %}<option value="{{ v }}"{% if general.sync_hours == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
+          </select>
+        </label>
+        <div class="genrow"><span class="strong">Subscription libraries</span><span class="muted small">Not imported. Only games you bought.</span></div>
+        <div class="genrow"><span class="strong">Library data</span><span class="muted small">SQLite file in a Docker volume on the home server</span></div>
+        <div class="note"><span aria-hidden="true">🔒</span><span>Keys and addresses entered in Settings are kept in an owner-only file in the server's data volume; values in the server's env file still work and are used when nothing is entered here. Either way they are never shown here, never stored in the library database and never committed to the code repository.</span></div>
+        <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
+      </form>
+      {% else %}
       <div class="panel detailcard">
         <div class="settings-head"><span class="sq src-{{ sel.key }}"></span><h2>{{ sel.info.label }}</h2><span class="status st-{{ sel.status_cls }}">{{ sel.status }}</span></div>
         <p>{{ sel.method }}</p>
         <div>
           <h3>Connection</h3>
-          {% if sel.creds %}
+          {% if sel.editable %}
+          {% if not can_store %}<p class="small txt-err">GameManager has no data folder to keep settings in, so values can only come from the server's env file. Check that the data volume is mounted at /data.</p>{% endif %}
+          <form method="post" action="/settings/connector/{{ sel.key }}" class="form connector-form" autocomplete="off">
+            <div class="credtable">
+              {% for c in sel.creds %}
+              <div class="credrow credrow-edit">
+                <div class="credrow-top">
+                  <span class="stack"><span class="strong small">{{ c.label }}</span><span class="mono tiny muted">{{ c.env }}</span></span>
+                  <span class="tiny strong st-text-{{ c.cls }}">{{ c.state }}{% if c.source == 'settings' %} · SAVED HERE{% elif c.source == 'env' %} · FROM ENV FILE{% endif %}</span>
+                </div>
+                {% if can_store %}
+                <label class="field"><span class="sr-only">New {{ c.label }}</span>
+                  <input name="{{ c.env }}" maxlength="2048" spellcheck="false" autocapitalize="off"
+                    {% if c.kind == 'secret' %}type="password" autocomplete="new-password"{% elif c.kind == 'url' %}type="text" inputmode="url" autocomplete="off"{% else %}type="text" autocomplete="off"{% endif %}
+                    placeholder="{% if c.source %}Blank keeps the current value{% else %}Not set yet: type it here{% endif %}">
+                </label>
+                {% if c.hint %}<span class="tiny muted">{{ c.hint }}</span>{% endif %}
+                {% if c.source == 'settings' %}<label class="check-row small"><input type="checkbox" name="clear_{{ c.env }}" value="1"> Clear the value saved here (use the env file's value, if any)</label>{% endif %}
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+            {% if can_store %}
+            <div class="actions">
+              <button class="btn btn-primary btn-small" type="submit" name="action" value="test">Save and test</button>
+              <button class="btn btn-secondary btn-small" type="submit" name="action" value="save">Save</button>
+            </div>
+            <p class="small muted">Saved in an owner-only file in the server's data volume, never shown again, never in the library database, the logs or the code repository. A value saved here wins over the env file.</p>
+            {% endif %}
+          </form>
+          {% elif sel.creds %}
           <div class="credtable">
             {% for c in sel.creds %}
             <div class="credrow"><span class="stack"><span class="strong small">{{ c.label }}</span><span class="mono tiny muted">{{ c.env }}</span></span><span class="tiny strong st-text-{{ c.cls }}">{{ c.state }}</span></div>
             {% endfor %}
           </div>
-          {% if sel.setup == 'env' %}<p class="small muted">Values live only in the env file on the server. To change one, edit that file and restart the container.</p>{% endif %}
           {% endif %}
           {% if sel.login %}
           {% if not sel.login.storage %}
@@ -113,23 +163,7 @@
         <div class="actions"><a class="btn {% if sel.planned or sel.manual %}btn-primary{% else %}btn-secondary{% endif %} btn-small" href="/sync#manual-add">Add a game by hand</a></div>
         {% endif %}
       </div>
-
-      <form class="panel detailcard" method="post" action="/settings/general">
-        <input type="hidden" name="i" value="{{ sel.key }}">
-        <h2 class="panel-title">General</h2>
-        <div class="genrow"><span class="stack"><span class="strong">Network access</span><span class="small muted">Listens on the home network only. No port forwarding, no remote access, no login page.</span></span><span class="status st-ok">HOME NETWORK ONLY</span></div>
-        {{ toggle('show_dlc', general.show_dlc, 'Show DLC and expansions', 'Listed on each game page and counted on covers.') }}
-        {{ toggle('metadata_enabled', general.metadata_enabled, 'Fetch covers and details from IGDB', 'Needs the IGDB client ID and secret in the server env file.') }}
-        <label class="genrow"><span class="strong">Auto-sync</span>
-          <select name="sync_hours">
-            {% for v, l in [(1, 'Every hour'), (6, 'Every 6 hours'), (24, 'Once a day'), (0, 'Off')] %}<option value="{{ v }}"{% if general.sync_hours == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
-          </select>
-        </label>
-        <div class="genrow"><span class="strong">Subscription libraries</span><span class="muted small">Not imported. Only games you bought.</span></div>
-        <div class="genrow"><span class="strong">Library data</span><span class="muted small">SQLite file in a Docker volume on the home server</span></div>
-        <div class="note"><span aria-hidden="true">🔒</span><span>API keys and tokens are read from the server's env file. They are never shown here, never stored in the database and never committed to the code repository.</span></div>
-        <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
-      </form>
+      {% endif %}
     </div>
   </div>
 </section>

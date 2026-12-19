@@ -1,7 +1,7 @@
 """IGDB metadata: covers, descriptions, release years, developers and DLC lists.
 
 Needs IGDB_CLIENT_ID and IGDB_CLIENT_SECRET (a Twitch developer application)
-in the server env file, and the "Metadata" toggle switched on in Settings.
+entered in Settings (or the server env file), and the "Metadata" toggle switched on in Settings.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ FIELDS = (
 )
 
 CREDENTIALS = (
-    Credential("Client ID", "IGDB_CLIENT_ID"),
+    Credential("Client ID", "IGDB_CLIENT_ID", hint="From a Twitch developer application (dev.twitch.tv)"),
     Credential("Client secret", "IGDB_CLIENT_SECRET"),
 )
 

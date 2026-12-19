@@ -31,6 +31,16 @@ META_KEY = "meta"
 ART_KEY = "art"
 
 
+def unexpected(exc: BaseException) -> str:
+    """What the page says about an error GameManager didn't expect. The
+    traceback goes to the container log; the page never shows the details,
+    which can hold a key or an address."""
+    return (
+        f"Unexpected error ({type(exc).__name__}). The details are in the container log "
+        "(docker logs gamemanager)."
+    )
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -123,8 +133,9 @@ class SyncService:
             return False, str(exc)
         except Exception as exc:  # keep the scheduler alive; never log secrets
             log.exception("Importer %s failed", key)
-            self._record(key, "error", f"Unexpected error: {type(exc).__name__}")
-            return False, f"Unexpected error: {type(exc).__name__}"
+            msg = unexpected(exc)
+            self._record(key, "error", msg)
+            return False, msg
         finally:
             self._running.discard(key)
 
@@ -139,6 +150,11 @@ class SyncService:
         except ImporterError as exc:
             self._record(key, "auth_error" if exc.auth else "error", str(exc))
             return False, str(exc)
+        except Exception as exc:  # a test must never become a server error; never log secrets
+            log.exception("Testing %s failed", key)
+            msg = unexpected(exc)
+            self._record(key, "error", msg)
+            return False, msg
 
     def sync_all(self) -> dict[str, tuple[bool, str]]:
         results = {}

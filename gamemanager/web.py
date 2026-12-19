@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -34,7 +35,7 @@ from .prices.service import HOURS as PRICE_HOURS
 from .prices.service import PRICES_KEY
 from .prices.service import STORES as PRICE_STORES
 from .prices.sources import ITAD_KEY, SourceError
-from .sync import ART_KEY, META_KEY, SyncService
+from .sync import ART_KEY, META_KEY, SyncService, unexpected
 
 HERE = Path(__file__).parent
 STATUS = {
@@ -63,6 +64,8 @@ GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "
 VIEWS = ("list", "covers")
 PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
+log = logging.getLogger("gamemanager.web")
+
 PAGE_SECTIONS = ("appearance", "general", "art", "prices")
 ITAD_CREDENTIAL = Credential(
     "API key",
@@ -127,6 +130,20 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         lifespan=lifespan,
     )
     app.add_middleware(HomeNetworkMiddleware, networks=cfg.allowed_networks)
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception):
+        """Anything not caught on the way: the traceback goes to the container
+        log (uvicorn prints it after this), and the page says what happened
+        instead of a bare "Internal Server Error". A form in Settings goes back
+        to its section with the message."""
+        parts = request.url.path.strip("/").split("/")
+        if request.method == "POST" and parts[0] == "settings":
+            section = next((p for p in parts[1:] if p in SETTINGS_KEYS), None)
+            params = {"i": section} if section else {}
+            return redirect("/settings", f"Something went wrong. {unexpected(exc)}", test="err", **params)
+        return PlainTextResponse(f"Something went wrong. {unexpected(exc)}", status_code=500)
+
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     app.state.service = service
@@ -1076,6 +1093,10 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 result = service.art.test_sgdb()
             except SteamGridDBError as exc:
                 return redirect("/settings", f"{msg} {exc}".strip(), i="art", test="err")
+            except Exception as exc:
+                log.exception("Testing the SteamGridDB key failed")
+                service.mark(SGDB_KEY, "error", unexpected(exc))
+                return redirect("/settings", f"{msg} {unexpected(exc)}".strip(), i="art", test="err")
             return redirect("/settings", f"{msg} {result}".strip(), i="art", test="ok")
         return redirect("/settings", msg or "Nothing changed. Type a key, or tick Clear.", i="art")
 
@@ -1171,6 +1192,10 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             except SourceError as exc:
                 service.mark("itad", "auth_error" if exc.auth else "error", str(exc))
                 return redirect("/settings", f"{msg} {exc}".strip(), i="prices", test="err")
+            except Exception as exc:
+                log.exception("Testing the IsThereAnyDeal key failed")
+                service.mark("itad", "error", unexpected(exc))
+                return redirect("/settings", f"{msg} {unexpected(exc)}".strip(), i="prices", test="err")
             service.mark("itad", "ok", None)
             return redirect("/settings", f"{msg} {result}".strip(), i="prices", test="ok")
         return redirect("/settings", msg or "Nothing changed. Type a key, or tick Clear.", i="prices")

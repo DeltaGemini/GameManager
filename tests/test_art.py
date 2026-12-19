@@ -264,3 +264,82 @@ def test_entries_keep_offered_pictures(service):
     )
     row = service.db.one("SELECT images FROM entries WHERE external_id = '910001'")
     assert json.loads(row["images"]) == {"cover": "https://x.test/a.jpg"}
+
+
+# ------------------------------------------------------------- Epic, IGDB
+def test_epic_pictures_from_catalog_and_wishlist(client, service):
+    from .test_store_logins import connect_epic
+
+    connect_epic(client)
+    games = {g.title: g for g in service.library.all_games(kind=None)}
+    harbor = games["Lumen Harbor"]
+    assert harbor.description == "Keep the made-up lighthouse lit."
+    images = json.loads(harbor.entries[0]["images"])
+    assert images == {
+        "cover": "https://cdn1.epicgames.com/fake/harbor-tall.jpg",
+        "hero": "https://cdn1.epicgames.com/fake/harbor-wide.jpg",
+        "logo": "https://cdn1.epicgames.com/fake/harbor-logo.png",
+    }
+    vessel = json.loads(games["Vessel of Nine"].entries[0]["images"])
+    assert vessel == {"cover": "https://cdn1.epicgames.com/fake/vessel-tall.jpg"}
+    service.art.download()
+    harbor = service.library.get(harbor.id)
+    assert {k for k, _ in harbor.pictures} == {"cover", "hero", "logo"}
+    assert harbor.art_credits == ["Epic"]
+
+
+def test_igdb_offers_pictures_and_skips_sequels():
+    from gamemanager.metadata.igdb import best_match, to_metadata
+
+    meta = to_metadata(
+        {
+            "id": 7,
+            "name": "Glass Orchard",
+            "cover": {"image_id": "co1abc"},
+            "artworks": [{"image_id": "ar9xyz"}],
+            "screenshots": [{"image_id": f"sc{i}"} for i in range(6)],
+        }
+    )
+    assert meta.images["cover"].endswith("/t_cover_big_2x/co1abc.jpg")
+    assert meta.images["hero"].endswith("/t_1080p/ar9xyz.jpg")
+    assert sorted(k for k in meta.images if k.startswith("screenshot_")) == [
+        f"screenshot_{i}" for i in range(1, 5)
+    ]
+    # "Glass Orchard 2" isn't "Glass Orchard", and "Part II" is "Part 2".
+    assert best_match("Glass Orchard", [{"id": 1, "name": "Glass Orchard 2"}]) is None
+    assert best_match("Glass Orchard II", [{"id": 2, "name": "Glass Orchard 2"}]).igdb_id == 2
+
+
+def test_igdb_only_fills_empty_details(service):
+    service.library.apply_import("steam", [ImportedItem("910001", "Starfall Drift", genre="Racing")])
+    g = steam_game(service)
+    service.library.set_metadata(
+        g.id,
+        igdb_id=5,
+        year=1999,
+        genre="Puzzle",
+        developer="Someone Else",
+        description="From IGDB",
+        cover_url=None,
+        dlc=[],
+    )
+    g = steam_game(service)
+    assert (g.genre, g.year, g.developer, g.description) == ("Racing", 1999, "Someone Else", "From IGDB")
+
+
+def test_pages_only_load_pictures_from_gamemanager(client, service):
+    r = client.get("/")
+    assert "img-src 'self' data:;" in r.headers["content-security-policy"]
+    service.library.apply_import("steam", [ImportedItem("910001", "Starfall Drift")])
+    g = steam_game(service)
+    service.library.set_metadata(
+        g.id,
+        igdb_id=1,
+        year=None,
+        genre=None,
+        developer=None,
+        description=None,
+        cover_url="https://images.igdb.com/igdb/image/upload/t_cover_big/old.jpg",
+        dlc=[],
+    )
+    assert "images.igdb.com" not in client.get(f"/?game={g.id}").text

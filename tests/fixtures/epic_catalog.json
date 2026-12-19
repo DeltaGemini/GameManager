@@ -1,5 +1,5 @@
 {
-  "eitem-harbor": {"id": "eitem-harbor", "title": "Lumen Harbor", "developer": "Tidal Lamp Games", "categories": [{"path": "games"}, {"path": "applications"}]},
+  "eitem-harbor": {"id": "eitem-harbor", "title": "Lumen Harbor", "developer": "Tidal Lamp Games", "categories": [{"path": "games"}, {"path": "applications"}], "description": "Keep the <b>made-up</b> lighthouse lit.", "keyImages": [{"type": "DieselGameBoxTall", "url": "https://cdn1.epicgames.com/fake/harbor-tall.jpg"}, {"type": "DieselGameBox", "url": "https://cdn1.epicgames.com/fake/harbor-wide.jpg"}, {"type": "DieselGameBoxLogo", "url": "https://cdn1.epicgames.com/fake/harbor-logo.png"}]},
   "eitem-harbor-tide": {"id": "eitem-harbor-tide", "title": "Lumen Harbor: Tidewatch", "categories": [{"path": "addons"}], "mainGameItem": {"id": "eitem-harbor", "title": "Lumen Harbor"}},
   "eitem-lantern": {"id": "eitem-lantern", "title": "Hollow Lantern", "categories": [{"path": "games"}]},
   "eitem-mod": {"id": "eitem-mod", "title": "Harbor Mod Pack", "categories": [{"path": "mods"}]},

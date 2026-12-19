@@ -24,6 +24,7 @@ import time
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from ..art.sources import epic_images, plain
 from ..vault import JsonVault
 from .base import ImportedItem, ImporterError, ImportOptions
 from .login import LoginImporter
@@ -43,7 +44,8 @@ STORE_SEARCH = "https://store.epicgames.com/browse?{query}"
 USER_AGENT = "UELauncher/11.0.1-14907503+++Portal+Release-Live Windows/10.0.19041.1.256.64bit"
 STORE_USER_AGENT = "EpicGamesLauncher/14.0.8-22004686+++Portal+Release-Live"
 MAX_PAGES = 100
-CACHE_KEY = "epic-catalog"
+CACHE_KEY = "epic-catalog-v2"  # v2 keeps pictures and the blurb too
+OLD_CACHE_KEY = "epic-catalog"
 
 WISHLIST_QUERY = """
 query wishlistQuery {
@@ -57,6 +59,7 @@ query wishlistQuery {
           offerType
           productSlug
           urlSlug
+          keyImages { type url }
           catalogNs { mappings(pageType: "productHome") { pageSlug pageType } }
         }
       }
@@ -243,6 +246,8 @@ class EpicImporter(LoginImporter):
             else None,
             "developer": meta.get("developer"),
             "slug": product_slug(meta),
+            "images": epic_images(meta.get("keyImages")),
+            "description": plain(meta.get("description")),
         }
         cache[cache_key] = slim
         return slim
@@ -252,6 +257,8 @@ class EpicImporter(LoginImporter):
         records = self._library(token)
         cache_vault = JsonVault(self.config.data_dir, "cache")
         cache = (cache_vault.get(CACHE_KEY) or {}) if cache_vault.available else {}
+        if cache_vault.available and not cache:
+            cache_vault.delete(OLD_CACHE_KEY)  # the first version kept no pictures
         items: list[ImportedItem] = []
         missing_details = 0
         for rec in records:
@@ -283,6 +290,8 @@ class EpicImporter(LoginImporter):
                         title if not is_dlc else (main or {}).get("title") or title, meta.get("slug")
                     ),
                     developer=meta.get("developer"),
+                    description=meta.get("description"),
+                    images=meta.get("images") or {},
                 )
             )
         if cache_vault.available:
@@ -339,6 +348,7 @@ class EpicImporter(LoginImporter):
                     title=title,
                     status="wishlist",
                     store_url=store_link(title, slug),
+                    images=epic_images(offer.get("keyImages")),
                 )
             )
         return out

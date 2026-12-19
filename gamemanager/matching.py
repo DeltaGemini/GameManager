@@ -81,3 +81,42 @@ def levenshtein(a: str, b: str) -> int:
             cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
         prev = cur
     return prev[-1]
+
+
+_ROMAN = {
+    "ii": "2",
+    "iii": "3",
+    "iv": "4",
+    "v": "5",
+    "vi": "6",
+    "vii": "7",
+    "viii": "8",
+    "ix": "9",
+    "x": "10",
+}
+
+
+def title_numbers(title: str) -> list[str]:
+    """The numbers in a title (Roman numerals counted), which must agree for a match."""
+    words = re.findall(r"[a-z0-9]+", strict_key(title))
+    return [_ROMAN.get(w, w).lstrip("0") or "0" for w in words if w.isdigit() or w in _ROMAN]
+
+
+def title_score(candidate: str, title: str) -> float:
+    """How well a search result's name matches a game's title, 0 to 1. A sequel
+    ("Game 2" for "Game") scores 0, so it is never taken for the game."""
+    if title_numbers(candidate) != title_numbers(title):
+        return 0.0
+    if loose_key(candidate) == loose_key(title):
+        return 1.0
+    return similarity(candidate, title)
+
+
+def best_title_match(title: str, results: list, name=lambda r: r.get("name") or "", minimum: float = 0.8):
+    """The result whose name best matches ``title``, or None if none is close enough."""
+    best, best_score = None, 0.0
+    for r in results:
+        score = title_score(name(r), title)
+        if score > best_score:
+            best, best_score = r, score
+    return best if best_score >= minimum else None

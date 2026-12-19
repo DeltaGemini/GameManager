@@ -48,13 +48,43 @@
       {% elif section == 'art' %}
       <section class="panel detailcard" aria-labelledby="art-h">
         <h2 class="panel-title" id="art-h">Art and details</h2>
-        <p class="muted small">After each sync GameManager fetches covers, banners, logos and screenshots, plus a description, genre, developer and release year. Each game's own store comes first (Steam, then GOG, then Epic); IGDB fills whatever the stores don't have, when it's switched on under General. Pictures are downloaded once, made smaller and kept on the server, so pages load quickly and work when a store is down.</p>
+        <p class="muted small">After each sync GameManager fetches covers, banners, logos and screenshots, plus a description, genre, developer and release year. Each game's own store comes first (Steam, GOG, Epic, then Nintendo for Switch games), then RetroManager's own pictures for retro games, then IGDB (when it's switched on under General), and SteamGridDB last if you give it a key. Pictures are downloaded once, made smaller and kept on the server, so pages load quickly and work when a store is down. To pick a game's pictures yourself, open the game and choose Change pictures.</p>
         {% if not art.can_store %}<p class="small txt-err">GameManager has no data folder to keep pictures in. Check that the data volume is mounted at /data.</p>{% endif %}
         <form method="post" action="/settings/art">
           {{ toggle('enabled', art.enabled, 'Fetch pictures and details', 'From Steam, GOG and Epic. No keys needed; these are the stores\' own public addresses, which are unofficial and could change.') }}
           {{ toggle('screenshots', art.screenshots, 'Include screenshots', 'Up to 4 a game. Leave off to use about a third of the disk space.') }}
+          {{ toggle('retro', art.retro, 'Use RetroManager\'s pictures for retro games', 'The box art, fan art, wheel and screenshots RetroManager already has, fetched from the RetroManager address and profile under RetroManager.') }}
+          {{ toggle('nintendo', art.nintendo, 'Look up Switch games in Nintendo\'s store', 'Box art, a banner and details from Nintendo\'s European store, by title. Unofficial; no key needed.') }}
+          {{ toggle('sgdb', art.sgdb, 'Use SteamGridDB as a last resort', 'Community-made covers, banners and logos for games nothing else has. Only used once a key is entered below.') }}
           <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
         </form>
+        <div>
+          <h3>SteamGridDB key (optional)</h3>
+          <form method="post" action="/settings/art/key" class="form connector-form" autocomplete="off">
+            <div class="credtable">
+              <div class="credrow credrow-edit">
+                <div class="credrow-top">
+                  <span class="stack"><span class="strong small">{{ art.sgdb_key.label }}</span><span class="mono tiny muted">{{ art.sgdb_key.env }}</span></span>
+                  <span class="tiny strong st-text-{{ art.sgdb_key.cls }}">{{ art.sgdb_key.state }}{% if art.sgdb_key.source == 'settings' %} · SAVED HERE{% elif art.sgdb_key.source == 'env' %} · FROM ENV FILE{% endif %}</span>
+                </div>
+                {% if art.can_save_keys %}
+                <label class="field"><span class="sr-only">New {{ art.sgdb_key.label }}</span>
+                  <input name="{{ art.sgdb_key.env }}" type="password" autocomplete="new-password" maxlength="2048" spellcheck="false" autocapitalize="off" placeholder="{% if art.sgdb_key.source %}Blank keeps the current key{% else %}Not set: SteamGridDB stays off{% endif %}">
+                </label>
+                <span class="tiny muted">{{ art.sgdb_key.hint }}</span>
+                {% if art.sgdb_key.message %}<span class="tiny txt-err">{{ art.sgdb_key.message }}</span>{% endif %}
+                {% if art.sgdb_key.source == 'settings' %}<label class="check-row small"><input type="checkbox" name="clear" value="1"> Clear the key saved here</label>{% endif %}
+                {% endif %}
+              </div>
+            </div>
+            {% if art.can_save_keys %}
+            <div class="actions">
+              <button class="btn btn-primary btn-small" type="submit" name="action" value="test">Save and test</button>
+              <button class="btn btn-secondary btn-small" type="submit" name="action" value="save">Save</button>
+            </div>
+            {% endif %}
+          </form>
+        </div>
         <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ art.pictures }} pictures, {{ art.size_mb }} MB</span></div>
         <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if art.running %}Running now…{% elif art.state.last_sync_at %}{{ art.state.last_sync_at }} UTC. {{ art.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
         {% if art.pending %}<div class="genrow"><span class="strong">Waiting</span><span class="muted small">{{ art.pending }} games. Steam allows about 200 look-ups every 5 minutes, so a big library takes a few runs.</span></div>{% endif %}

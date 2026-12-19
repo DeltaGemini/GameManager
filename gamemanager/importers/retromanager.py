@@ -29,6 +29,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 
+from ..art.sources import retro_images
 from .base import Credential, ImportedItem, Importer, ImporterError, ImportOptions
 
 LOGIN_COOKIE = "rm_profile"
@@ -94,6 +95,7 @@ def to_items(base: str, system: str, system_label: str, games: list[dict]) -> li
                 developer=g.get("developer") or None,
                 description=g.get("desc") or None,
                 store_url=game_link(base, system, str(path)) if base else None,
+                images=retro_images(g),
             )
         )
     return items

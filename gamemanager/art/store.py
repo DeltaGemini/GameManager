@@ -11,10 +11,12 @@ The ``art`` table says where each came from, so the game page can credit it
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import shutil
 import sqlite3
+import time
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,7 +34,10 @@ SIZES = {
     "logo": (800, 450),
     "header": (920, 430),
     "screenshot": (1280, 800),
+    "preview": (480, 480),  # the "Change pictures" page's small copies
 }
+PREVIEWS = "_previews"  # <data dir>/media/_previews/<hash[:2]>/<hash>.webp
+PREVIEW_DAYS = 7
 MAX_PIXELS = 40_000_000  # refuse anything bigger before decoding it
 
 
@@ -118,6 +123,28 @@ class ArtStore:
         )
         return self.pictures(game_id)[(kind, n)]
 
+    def remove(self, game_id: int, kind: str) -> None:
+        """Delete a game's pictures of one kind (every screenshot, for screenshots)."""
+        for (k, n), _pic in self.pictures(game_id).items():
+            if k == kind:
+                path = self.path(game_id, k, n)
+                if path is not None:
+                    path.unlink(missing_ok=True)
+        self.db.execute("DELETE FROM art WHERE game_id = ? AND kind = ?", (game_id, kind))
+
+    def preview_path(self, key: str) -> Path | None:
+        if not self.root:
+            return None
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        return self.root / PREVIEWS / digest[:2] / f"{digest}.webp"
+
+    def save_preview(self, target: Path, data: bytes) -> None:
+        webp, _w, _h = to_webp(data, "preview")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".part")
+        tmp.write_bytes(webp)
+        os.replace(tmp, target)
+
     def pictures(self, game_id: int) -> dict[tuple[str, int], Picture]:
         return load_pictures(self.db, game_id).get(game_id, {})
 
@@ -139,6 +166,12 @@ class ArtStore:
             return 0
         known = {str(r["id"]) for r in self.db.query("SELECT id FROM games")}
         gone = 0
+        previews = self.root / PREVIEWS
+        if previews.is_dir():
+            old = time.time() - PREVIEW_DAYS * 86400
+            for f in previews.glob("*/*.webp"):
+                if f.stat().st_mtime < old:
+                    f.unlink(missing_ok=True)
         for child in self.root.iterdir():
             if child.is_dir() and child.name.isdigit() and child.name not in known:
                 shutil.rmtree(child, ignore_errors=True)

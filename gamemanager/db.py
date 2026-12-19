@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS art (
     PRIMARY KEY (game_id, kind, n)
 );
 
+-- Pictures picked by hand on a game's "Change pictures" page. source 'none'
+-- means "no picture of this kind". Kept when pictures are removed and fetched
+-- again, so a choice is never undone by the automatic run.
+CREATE TABLE IF NOT EXISTS art_choices (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,                         -- cover, hero, logo, header, screenshot
+    source TEXT NOT NULL,
+    PRIMARY KEY (game_id, kind)
+);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error
@@ -92,6 +102,9 @@ MIGRATIONS = {
         "igdb_images": "TEXT",  # JSON {kind: url} from IGDB, used where the stores have none
         "store_checked_at": "TEXT",  # when the store details were last fetched
         "art_checked_at": "TEXT",  # when pictures were last fetched; NULL = look again
+        "sgdb_id": "INTEGER",  # the SteamGridDB game it matched
+        "sgdb_images": "TEXT",  # JSON {kind: url} from SteamGridDB, the last resort
+        "sgdb_checked_at": "TEXT",  # when SteamGridDB was last asked
     },
 }
 

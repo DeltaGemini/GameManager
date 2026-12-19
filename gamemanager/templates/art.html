@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Change pictures · {{ g.title }} · GameManager{% endblock %}
+{% block content %}
+<section aria-labelledby="page-h" class="page narrow art-picker">
+  <div class="page-title"><h1 id="page-h">Change pictures</h1><a class="btn btn-secondary btn-small" href="/game/{{ g.id }}">‹ Back to {{ g.title }}</a></div>
+  <p class="page-intro">Every source that has a picture of {{ g.title }} is shown for each kind. A picture you pick is kept, even when pictures are removed and fetched again. Back to automatic lets GameManager choose again.</p>
+  {% if not can_store %}<p class="small txt-err">GameManager has no data folder to keep pictures in. Check that the data volume is mounted at /data.</p>{% endif %}
+
+  {% for r in rows %}
+  <section class="panel detailcard art-kind" aria-labelledby="kind-{{ r.kind }}">
+    <div class="art-kind-head">
+      <span class="stack"><h2 class="panel-title" id="kind-{{ r.kind }}">{{ r.title }}</h2><span class="small muted">{{ r.hint }}</span></span>
+      <span class="small">
+        {% if r.chosen == no_picture %}<span class="status st-warn">NONE, PICKED BY HAND</span>
+        {% elif r.chosen %}<span class="status st-ok">PICKED BY HAND: {{ r.chosen_label|upper }}</span>
+        {% elif r.current %}<span class="status">AUTOMATIC: {{ r.current_label|upper }}</span>
+        {% else %}<span class="status">NONE YET</span>{% endif %}
+      </span>
+    </div>
+    {% if r.offers %}
+    <div class="art-offers art-offers-{{ r.kind }}">
+      {% for o in r.offers %}
+      <figure class="art-offer{% if o.in_use %} in-use{% endif %}">
+        <img src="{{ o.preview }}" alt="{{ r.title }} from {{ o.label }}" loading="lazy">
+        <figcaption>
+          <span class="strong small">{{ o.label }}</span>
+          {% if o.in_use %}<span class="tiny muted">In use</span>{% endif %}
+          <form method="post" action="/game/{{ g.id }}/art/pick"><input type="hidden" name="kind" value="{{ r.kind }}"><input type="hidden" name="source" value="{{ o.source }}"><button class="btn btn-secondary btn-small" type="submit"{% if not can_store %} disabled{% endif %}>Use this</button></form>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="small muted">No source offers one. Try “Wrong game?” below.</p>
+    {% endif %}
+    <div class="actions">
+      {% if r.chosen != no_picture and (r.current or r.offers) %}<form method="post" action="/game/{{ g.id }}/art/pick"><input type="hidden" name="kind" value="{{ r.kind }}"><input type="hidden" name="source" value="{{ no_picture }}"><button class="linkbtn" type="submit">Show no {{ r.title|lower }}</button></form>{% endif %}
+      {% if r.chosen %}<form method="post" action="/game/{{ g.id }}/art/auto"><input type="hidden" name="kind" value="{{ r.kind }}"><button class="linkbtn" type="submit">Back to automatic</button></form>{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <section class="panel detailcard" aria-labelledby="search-h">
+    <h2 class="panel-title" id="search-h">Wrong game?</h2>
+    <p class="small muted">If the pictures are of a different game, search IGDB{% if search is none or not search.none_configured %} and SteamGridDB{% endif %} by another title and pick the right one. Its pictures are then offered above.</p>
+    <form method="get" action="/game/{{ g.id }}/art" role="search" class="art-search">
+      <label class="field"><span class="sr-only">Title to search for</span><input type="search" name="q" value="{{ search.q if search else g.title }}" maxlength="100" autocomplete="off"></label>
+      <button class="btn btn-primary btn-small" type="submit">Search</button>
+    </form>
+    {% if search %}
+    {% for e in search.errors %}<p class="small txt-err">{{ e }}</p>{% endfor %}
+    {% if search.none_configured %}<p class="small muted">Searching needs IGDB (Settings › Metadata) or a SteamGridDB key (Settings › Art).</p>{% endif %}
+    {% for label, key, results in [('IGDB', 'igdb', search.igdb), ('SteamGridDB', 'steamgriddb', search.sgdb)] if results %}
+    <h3>{{ label }}</h3>
+    {% for m in results %}
+    <form method="post" action="/game/{{ g.id }}/art/match" class="gd-row">
+      <span>{{ m.name }}{% if m.year %} <span class="muted">({{ m.year }})</span>{% endif %}</span>
+      <input type="hidden" name="source" value="{{ key }}"><input type="hidden" name="match_id" value="{{ m.id }}"><input type="hidden" name="q" value="{{ search.q }}">
+      <button class="btn btn-secondary btn-small" type="submit">This one</button>
+    </form>
+    {% endfor %}
+    {% endfor %}
+    {% if not search.igdb and not search.sgdb and not search.none_configured and not search.errors %}<p class="small muted">Nothing found for “{{ search.q }}”.</p>{% endif %}
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

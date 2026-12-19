@@ -14,6 +14,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import __version__
+from .art.service import NO_PICTURE, PICK_KINDS, SGDB_KEY, SOURCE_LABELS, offer_for
+from .art.steamgriddb import CREDENTIALS as SGDB_CREDENTIALS
+from .art.steamgriddb import SteamGridDBError
 from .art.store import KINDS as ART_KINDS
 from .config import Config, load_config
 from .db import Database
@@ -23,6 +26,7 @@ from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
 from .library import MANUAL_PREFIX, Game
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
+from .metadata.igdb import to_metadata
 from .netguard import HomeNetworkMiddleware
 from .sync import ART_KEY, META_KEY, SyncService
 
@@ -230,6 +234,142 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             raise HTTPException(404)
         cache = "public, max-age=31536000, immutable" if v else "public, max-age=86400"
         return FileResponse(path, media_type="image/webp", headers={"Cache-Control": cache})
+
+    # ------------------------------------------------- change pictures
+    KIND_TITLES = {
+        "cover": ("Cover", "The box, shown in the covers view and on the game page."),
+        "hero": ("Banner", "The wide picture across the top of the game page."),
+        "logo": ("Logo", "Shown over the banner."),
+        "header": ("List picture", "The wide picture behind the game's row in the list view."),
+        "screenshot": ("Screenshots", "Up to 4, at the bottom of the game page."),
+    }
+
+    def source_label(key: str) -> str:
+        return SOURCE_LABELS.get(key) or source_info(key)["label"]
+
+    def game_or_404(game_id: int) -> Game:
+        g = lib.get(game_id)
+        if g is None or not g.entries:
+            raise HTTPException(404, "Game not found")
+        return g
+
+    @app.get("/game/{game_id}/art", response_class=HTMLResponse)
+    def art_page(request: Request, game_id: int, q: str = ""):
+        """Pick each kind of picture by hand, from what every source offers."""
+        g = game_or_404(game_id)
+        offers = service.art.offers(g.id)
+        chosen = service.art.choices(g.id)
+        rows = []
+        for kind in PICK_KINDS:
+            current = g.screenshots[0] if kind == "screenshot" and g.screenshots else g.picture(kind)
+            title, hint = KIND_TITLES[kind]
+            rows.append(
+                {
+                    "kind": kind,
+                    "title": title,
+                    "hint": hint,
+                    "current": current,
+                    "current_label": source_label(current.source) if current else "",
+                    "chosen": chosen.get(kind),
+                    "chosen_label": source_label(chosen[kind])
+                    if chosen.get(kind) not in (None, NO_PICTURE)
+                    else "",
+                    "offers": [
+                        {
+                            "source": src,
+                            "label": source_label(src),
+                            "preview": f"/game/{g.id}/art/preview?"
+                            + urlencode({"source": src, "kind": kind}),
+                            "in_use": bool(current and current.source == src),
+                        }
+                        for src, images in offers
+                        if offer_for(images, kind)
+                    ],
+                }
+            )
+        search = None
+        if q.strip():
+            search = {"q": q.strip()[:100], "igdb": [], "sgdb": [], "errors": []}
+            igdb = service.igdb()
+            if igdb.is_configured():
+                try:
+                    for r in igdb.search(search["q"]):
+                        try:
+                            meta = to_metadata(r)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        search["igdb"].append(
+                            {"id": meta.igdb_id, "name": r.get("name") or "?", "year": meta.year}
+                        )
+                except ImporterError as exc:
+                    search["errors"].append(f"IGDB: {exc}")
+            if service.art.sgdb_usable:
+                try:
+                    search["sgdb"] = service.art.search_sgdb(search["q"])
+                except SteamGridDBError as exc:
+                    search["errors"].append(f"SteamGridDB: {exc}")
+            search["none_configured"] = not igdb.is_configured() and not service.art.sgdb_usable
+        return render(
+            request,
+            "art.html",
+            page="library",
+            g=g,
+            rows=rows,
+            search=search,
+            can_store=service.art_store.available,
+            no_picture=NO_PICTURE,
+        )
+
+    @app.get("/game/{game_id}/art/preview")
+    def art_preview(game_id: int, source: str = "", kind: str = ""):
+        if kind not in PICK_KINDS:
+            raise HTTPException(404)
+        path = service.art.preview(game_id, source, kind)
+        if path is None or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(
+            path, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"}
+        )
+
+    @app.post("/game/{game_id}/art/pick")
+    def art_pick(game_id: int, kind: str = Form(...), source: str = Form(...)):
+        g = game_or_404(game_id)
+        if kind not in PICK_KINDS:
+            raise HTTPException(400, "Unknown kind of picture")
+        if not service.art_store.available:
+            return redirect(f"/game/{g.id}/art", "GameManager has no data folder to keep pictures in.")
+        return redirect(f"/game/{g.id}/art", service.art.pick(g.id, kind, source))
+
+    @app.post("/game/{game_id}/art/auto")
+    def art_auto(game_id: int, kind: str = Form(...)):
+        g = game_or_404(game_id)
+        if kind not in PICK_KINDS:
+            raise HTTPException(400, "Unknown kind of picture")
+        service.art.automatic(g.id, kind)
+        if service.art.enabled:
+            service.run_in_background(service.fetch_art)
+        return redirect(
+            f"/game/{g.id}/art", "Back to automatic. The picture is fetched again in the background."
+        )
+
+    @app.post("/game/{game_id}/art/match")
+    def art_match(game_id: int, source: str = Form(...), match_id: int = Form(...), q: str = Form("")):
+        g = game_or_404(game_id)
+        try:
+            if source == "igdb":
+                meta = service.igdb().game(match_id)
+                if meta is None:
+                    return redirect(f"/game/{g.id}/art", "IGDB has no such game.", q=q)
+                service.art.match_igdb(g.id, meta)
+                msg = f"Now using IGDB's pictures of that game: {len(meta.images)} offered."
+            elif source == "steamgriddb" and service.art.sgdb_usable:
+                n = service.art.match_sgdb(g.id, match_id)
+                msg = f"Now using SteamGridDB's pictures of that game: {n} offered."
+            else:
+                raise HTTPException(400, "Unknown source")
+        except (ImporterError, SteamGridDBError) as exc:
+            return redirect(f"/game/{g.id}/art", str(exc), q=q)
+        return redirect(f"/game/{g.id}/art", msg + " Pick them below.")
 
     @app.get("/healthz")
     def healthz():
@@ -718,22 +858,87 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
 
     def art_view() -> dict:
         count, size = service.art_store.usage()
+        key = SGDB_CREDENTIALS[0]
+        where = cfg.source(key.env)
+        sgdb_state = service.state(SGDB_KEY)
+        if not where:
+            sgdb = ("off", "NOT SET")
+        elif sgdb_state["status"] == "auth_error":
+            sgdb = ("err", "REJECTED")
+        elif sgdb_state["status"] == "ok":
+            sgdb = ("ok", "SET · WORKS")
+        else:
+            sgdb = ("ok", "SET")
         return {
             "enabled": bool(settings.get("art_enabled")),
             "screenshots": bool(settings.get("art_screenshots")),
+            "retro": bool(settings.get("art_retro")),
+            "nintendo": bool(settings.get("art_nintendo")),
+            "sgdb": bool(settings.get("art_sgdb")),
+            "sgdb_key": {
+                "label": key.label,
+                "env": key.env,
+                "hint": key.hint,
+                "source": where,
+                "cls": sgdb[0],
+                "state": sgdb[1],
+                "message": sgdb_state["message"] if sgdb_state["status"] in ("auth_error", "error") else "",
+            },
             "pictures": count,
             "size_mb": round(size / 1_000_000, 1),
             "pending": service.art.pending(),
             "running": service.is_running(ART_KEY),
             "state": service.state(ART_KEY),
             "can_store": service.art_store.available,
+            "can_save_keys": cfg.can_store,
         }
 
     @app.post("/settings/art")
-    def save_art(enabled: str = Form(""), screenshots: str = Form("")):
+    def save_art(
+        enabled: str = Form(""),
+        screenshots: str = Form(""),
+        retro: str = Form(""),
+        nintendo: str = Form(""),
+        sgdb: str = Form(""),
+    ):
         settings.set("art_enabled", bool(enabled))
         settings.set("art_screenshots", bool(screenshots))
+        settings.set("art_retro", bool(retro))
+        settings.set("art_nintendo", bool(nintendo))
+        settings.set("art_sgdb", bool(sgdb))
         return redirect("/settings", "Saved.", i="art")
+
+    @app.post("/settings/art/key")
+    async def save_sgdb_key(request: Request):
+        """The SteamGridDB key: saved like the other keys, never shown again."""
+        if not cfg.can_store:
+            return redirect("/settings", "GameManager has no data folder to keep settings in.", i="art")
+        form = await request.form()
+        cred = SGDB_CREDENTIALS[0]
+        raw = form.get(cred.env)
+        value = raw.strip() if isinstance(raw, str) else ""
+        if value:
+            problem = check_value(cred, value)
+            if problem:
+                return redirect("/settings", f"Not saved: {problem}", i="art")
+            cfg.save_values({cred.env: value})
+            service.mark(SGDB_KEY, "never", None)
+            msg = "Saved."
+        elif form.get("clear"):
+            cfg.save_values({cred.env: None})
+            service.mark(SGDB_KEY, "never", None)
+            msg = "Cleared." if not cfg.has(cred.env) else "Cleared; the env file's key is used."
+        else:
+            msg = ""
+        if form.get("action") == "test":
+            if not cfg.has(cred.env):
+                return redirect("/settings", f"{msg} Enter a key to test.".strip(), i="art")
+            try:
+                result = service.art.test_sgdb()
+            except SteamGridDBError as exc:
+                return redirect("/settings", f"{msg} {exc}".strip(), i="art", test="err")
+            return redirect("/settings", f"{msg} {result}".strip(), i="art", test="ok")
+        return redirect("/settings", msg or "Nothing changed. Type a key, or tick Clear.", i="art")
 
     @app.post("/settings/art/{action}")
     def art_action(action: str):

@@ -1,6 +1,8 @@
 {
   "snes": {"success": true, "games": [
-    {"path": "./Paper Comet (USA).sfc", "name": "Paper Comet", "releasedate": "19940101T000000", "developer": "Starbit", "genre": "Platform", "rom_exists": true}
+    {"path": "./Paper Comet (USA).sfc", "name": "Paper Comet", "releasedate": "19940101T000000", "developer": "Starbit", "genre": "Platform", "rom_exists": true,
+     "box2d": "snes/box2d/Paper Comet (USA).png", "fanart": "snes/fanart/Paper Comet (USA).jpg", "wheel": "snes/wheel/Paper Comet (USA).png",
+     "screenshot": "snes/screenshots/Paper Comet (USA).png", "image": "../../etc/passwd"}
   ]},
   "gb": {"success": true, "games": [
     {"path": "./Dungeon Ledger.gb", "name": "Dungeon Ledger", "releasedate": "19910701T000000", "rom_exists": true},

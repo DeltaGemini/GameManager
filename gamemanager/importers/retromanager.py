@@ -11,8 +11,9 @@ Uses RetroManager's own REST API on the home network:
 Only entries whose ROM file exists are imported. Each game links back to
 RetroManager's own page for it: ``<base>/?system=<system>&game=<rom path>``.
 
-If RetroManager has login switched on, set RETROMANAGER_PROFILE to a *player*
-profile (players sign in without a PIN). GameManager signs in as that profile
+If RetroManager has login switched on, set RETROMANAGER_PROFILE to a profile
+name. A player profile signs in without a PIN; a profile that asks for a PIN
+(an admin) also needs RETROMANAGER_PIN. GameManager signs in as that profile
 and only ever reads.
 
 As a fallback, RETROMANAGER_EXPORT_FILE can point at a JSON file of games
@@ -125,6 +126,38 @@ def parse_export(data: Any) -> list[ImportedItem]:
     return items
 
 
+def _json_or_empty(resp: httpx.Response) -> dict:
+    try:
+        body = resp.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def pin_problem(answer: dict, *, pin_sent: bool) -> ImporterError:
+    """RetroManager refused the sign-in (HTTP 403): the profile needs a PIN, the
+    PIN is wrong, or there were too many wrong PINs. Never echoes the PIN."""
+    error = str(answer.get("error") or "")
+    if error.startswith("Too many wrong PINs"):
+        wait = re.search(r"\d+ seconds", error)
+        return ImporterError(
+            "RetroManager is pausing sign-ins for this profile after too many wrong PINs"
+            + (f" (try again in {wait.group(0)})" if wait else "")
+            + ". Check the PIN in Settings (RETROMANAGER_PIN).",
+            auth=True,
+        )
+    if not pin_sent:
+        return ImporterError(
+            "That RetroManager profile asks for a PIN. Enter it in Settings (RETROMANAGER_PIN), "
+            "or use a player profile, which needs none.",
+            auth=True,
+        )
+    return ImporterError(
+        "RetroManager did not accept the PIN for that profile. Check the PIN in Settings (RETROMANAGER_PIN).",
+        auth=True,
+    )
+
+
 class RetroManagerImporter(Importer):
     key = "retro"
     label = "RetroManager"
@@ -145,7 +178,14 @@ class RetroManagerImporter(Importer):
             "RETROMANAGER_PROFILE",
             optional=True,
             kind="text",
-            hint="A player profile's name. Profiles with a PIN are not accepted.",
+            hint="The profile's name as RetroManager shows it. A player profile needs no PIN.",
+        ),
+        Credential(
+            "Profile PIN (only if that profile asks for one)",
+            "RETROMANAGER_PIN",
+            optional=True,
+            kind="pin",
+            hint="The 4 to 8 digit PIN you type when signing in to RetroManager as that profile.",
         ),
         Credential(
             "Export file path (instead of the address)",
@@ -172,7 +212,7 @@ class RetroManagerImporter(Importer):
             raise redirected(resp.status_code)
         if resp.status_code == 401:
             raise ImporterError(
-                "RetroManager asks to sign in. Enter a player profile in Settings (RETROMANAGER_PROFILE).",
+                "RetroManager asks to sign in. Enter a profile in Settings (RETROMANAGER_PROFILE).",
                 auth=True,
             )
         if resp.status_code == 403:
@@ -193,21 +233,38 @@ class RetroManagerImporter(Importer):
 
     def _sign_in(self, base: str) -> None:
         profile = self.config.secret("RETROMANAGER_PROFILE")
+        pin = self.config.secret("RETROMANAGER_PIN")
         if not profile:
+            if pin:
+                raise ImporterError(
+                    "A RetroManager PIN is set but no profile. Enter the profile name in Settings "
+                    "(RETROMANAGER_PROFILE).",
+                    auth=True,
+                )
             return
+        body = {"profile": profile}
+        if pin:
+            body["pin"] = pin
         try:
-            resp = self.client.post(base.rstrip("/") + "/api/accounts/login", json={"profile": profile})
+            resp = self.client.post(base.rstrip("/") + "/api/accounts/login", json=body)
         except httpx.HTTPError as exc:
             raise ImporterError(f"Could not reach RetroManager: {type(exc).__name__}") from None
-        if resp.status_code == 403:
-            raise ImporterError("That RetroManager profile needs a PIN. Use a player profile.", auth=True)
         if 300 <= resp.status_code < 400:
             raise redirected(resp.status_code)
+        answer = _json_or_empty(resp)
+        if resp.status_code == 403:
+            raise pin_problem(answer, pin_sent=bool(pin))
         if resp.status_code == 404:
+            if answer.get("error") == "Unknown profile":
+                raise ImporterError(
+                    "RetroManager has no profile with that name. Check the profile in Settings "
+                    "(RETROMANAGER_PROFILE): it must match exactly.",
+                    auth=True,
+                )
             raise ImporterError(f"No RetroManager sign-in at that address. {ADDRESS_HELP}")
         if resp.status_code >= 400:
             raise ImporterError(
-                "RetroManager did not accept the profile. Check the player profile in Settings.", auth=True
+                "RetroManager did not accept the profile. Check the profile in Settings.", auth=True
             )
         token = resp.cookies.get(LOGIN_COOKIE)
         if token:

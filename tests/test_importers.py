@@ -6,7 +6,7 @@ from gamemanager.importers.steam import STEAM64_BASE, parse_account
 from gamemanager.metadata.igdb import best_match
 
 from . import conftest
-from .conftest import FIXTURES
+from .conftest import FAKE_ADMIN, FAKE_PIN, FIXTURES
 
 
 def test_steam_owned_and_wishlist(service):
@@ -176,3 +176,52 @@ def test_retromanager_redirect_explained(service):
     with pytest.raises(ImporterError) as exc:
         service.importer("retro").fetch(ImportOptions())
     assert "redirects" in str(exc.value)
+
+
+# --------------------------------------------------------- RetroManager PINs
+def _as_admin(service, pin=""):
+    service.config.env["RETROMANAGER_PROFILE"] = FAKE_ADMIN
+    service.config.env["RETROMANAGER_PIN"] = pin
+
+
+def test_retromanager_pin_profile_signs_in_with_pin(service):
+    _as_admin(service, FAKE_PIN)
+    assert service.importer("retro").test() == "Connection works. 4 systems visible."
+    assert len(service.importer("retro").fetch(ImportOptions())) == 3
+
+
+def test_retromanager_pin_needed(service):
+    _as_admin(service)
+    with pytest.raises(ImporterError) as exc:
+        service.importer("retro").fetch(ImportOptions())
+    assert exc.value.auth and "asks for a PIN" in str(exc.value) and "RETROMANAGER_PIN" in str(exc.value)
+
+
+def test_retromanager_wrong_pin(service):
+    _as_admin(service, "9999")
+    with pytest.raises(ImporterError) as exc:
+        service.importer("retro").fetch(ImportOptions())
+    assert exc.value.auth and "did not accept the PIN" in str(exc.value)
+    assert "9999" not in str(exc.value)
+
+
+def test_retromanager_too_many_wrong_pins():
+    from gamemanager.importers.retromanager import pin_problem
+
+    err = pin_problem({"error": "Too many wrong PINs. Try again in 42 seconds."}, pin_sent=True)
+    assert err.auth and "too many wrong PINs" in str(err) and "42 seconds" in str(err)
+
+
+def test_retromanager_unknown_profile(service):
+    service.config.env["RETROMANAGER_PROFILE"] = "nobody-here"
+    with pytest.raises(ImporterError) as exc:
+        service.importer("retro").fetch(ImportOptions())
+    assert exc.value.auth and "no profile with that name" in str(exc.value)
+
+
+def test_retromanager_pin_without_profile(service):
+    service.config.env["RETROMANAGER_PROFILE"] = ""
+    service.config.env["RETROMANAGER_PIN"] = FAKE_PIN
+    with pytest.raises(ImporterError) as exc:
+        service.importer("retro").fetch(ImportOptions())
+    assert exc.value.auth and "no profile" in str(exc.value)

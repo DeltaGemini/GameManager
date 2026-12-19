@@ -13,7 +13,7 @@ from gamemanager.db import Database
 from gamemanager.sync import SyncService
 from gamemanager.web import create_app
 
-from .conftest import FAKE_ACCOUNT, FAKE_PROFILE, FAKE_SECRET, mock_client
+from .conftest import FAKE_ACCOUNT, FAKE_ADMIN, FAKE_PIN, FAKE_PROFILE, FAKE_SECRET, mock_client
 
 
 def _store_file(service) -> Path:
@@ -179,3 +179,24 @@ def test_each_section_shows_on_its_own(client):
     # The General form returns to General.
     r = client.post("/settings/general", data={"sync_hours": "6"}, follow_redirects=False)
     assert "i=general" in r.headers["location"]
+
+
+def test_retromanager_pin_from_settings(client, service):
+    page = client.get("/settings?i=retro").text
+    assert 'name="RETROMANAGER_PIN"' in page and 'inputmode="numeric"' in page
+    r = _save(client, "retro", {"RETROMANAGER_PROFILE": FAKE_ADMIN, "action": "test"})
+    assert "asks for a PIN" in r.text
+    r = _save(client, "retro", {"RETROMANAGER_PIN": "9999", "action": "test"})
+    assert "did not accept the PIN" in r.text and "9999" not in r.text
+    assert "EXPIRED OR REJECTED" in r.text
+    r = _save(client, "retro", {"RETROMANAGER_PIN": FAKE_PIN, "action": "test"})
+    assert "Connection works." in r.text and FAKE_PIN not in r.text
+    assert service.config.source("RETROMANAGER_PIN") == "settings"
+
+
+def test_retromanager_pin_must_be_digits(client, service):
+    r = _save(client, "retro", {"RETROMANAGER_PIN": "12ab"})
+    assert "Not saved" in r.text and "4 to 8 digits" in r.text and "12ab" not in r.text
+    r = _save(client, "retro", {"RETROMANAGER_PIN": "123"})
+    assert "Not saved" in r.text
+    assert "RETROMANAGER_PIN" not in service.config.stored_values()

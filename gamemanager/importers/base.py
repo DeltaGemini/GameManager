@@ -48,7 +48,8 @@ class Credential:
     env: str
     optional: bool = False
     # How it is entered in Settings: 'secret' (a key or ID, typed into a hidden
-    # field), 'url' (an http(s) address), 'text' or 'path' (a file on the server).
+    # field), 'pin' (4 to 8 digits, typed into a hidden field), 'url' (an http(s)
+    # address), 'text' or 'path' (a file on the server).
     kind: str = "secret"
     hint: str = ""
 

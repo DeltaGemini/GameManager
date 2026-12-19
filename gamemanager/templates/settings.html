@@ -63,7 +63,7 @@
                 {% if can_store %}
                 <label class="field"><span class="sr-only">New {{ c.label }}</span>
                   <input name="{{ c.env }}" maxlength="2048" spellcheck="false" autocapitalize="off"
-                    {% if c.kind == 'secret' %}type="password" autocomplete="new-password"{% elif c.kind == 'url' %}type="text" inputmode="url" autocomplete="off"{% else %}type="text" autocomplete="off"{% endif %}
+                    {% if c.kind == 'secret' %}type="password" autocomplete="new-password"{% elif c.kind == 'pin' %}type="password" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="new-password"{% elif c.kind == 'url' %}type="text" inputmode="url" autocomplete="off"{% else %}type="text" autocomplete="off"{% endif %}
                     placeholder="{% if c.source %}Blank keeps the current value{% else %}Not set yet: type it here{% endif %}">
                 </label>
                 {% if c.hint %}<span class="tiny muted">{{ c.hint }}</span>{% endif %}

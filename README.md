@@ -59,8 +59,9 @@ to each store page and to the matching RetroManager entry, and answers
   more than one store and the extra copies, and counts by store, system,
   release decade and year, playing status and collection; each chart is also a
   plain table for screen readers.
-- **Time played** from Steam (owned games list) and PlayStation (the
-  PlayStation app's game list, PS4 and PS5 versions added together): shown on
+- **Time played** from Steam (owned games list), PlayStation (the
+  PlayStation app's game list, PS4 and PS5 versions added together) and
+  Nintendo (the Nintendo Account's play history): shown on
   each game, in the list, sorted by **Most played**, filtered by **Never
   played**, and totalled on Stats. Other stores don't share it.
 - **Notifications** through [ntfy](https://ntfy.sh): an alert when a sync fails,
@@ -86,7 +87,8 @@ to each store page and to the matching RetroManager entry, and answers
 | Epic Games | Automatic, **unofficial** | One-time sign-in from Settings; Epic's launcher services (owned games, DLC, wishlist) |
 | GOG | Automatic, **unofficial** | One-time sign-in from Settings; GOG Galaxy's services (owned games, DLC, wishlist) |
 | Ubisoft Connect, EA app | Uploaded list | CSV or JSON file uploaded in Settings (no public APIs) |
-| Nintendo Switch | Manual entries or uploaded list | Nintendo has no API |
+| Nintendo Account | Automatic, **unofficial** | One-time sign-in from Settings (paste a link); Switch and Switch 2 digital games (Virtual Game Cards) plus everything played, with time played |
+| Nintendo Switch | Manual entries or uploaded list | For anything the Nintendo Account source can't see, such as cartridges never played |
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
 | PlayStation | Automatic, **unofficial** | One-time sign-in from Settings (paste an NPSSO); PS4 and PS5 games you bought, not PS Plus |
 | Xbox | Automatic, **unofficial** | One-time Microsoft sign-in from Settings; your Xbox title history, Game Pass games left out by default |
@@ -122,7 +124,7 @@ addresses.
   database, never shown in a page (only SET, MISSING or REJECTED) and never in
   git. Values in `.env` on the server (gitignored) still work: a value saved in
   Settings wins, and clearing it there falls back to `.env`.
-- Store logins (Epic, GOG, PlayStation, Xbox) are kept as owner-only files in the data volume
+- Store logins (Epic, GOG, PlayStation, Xbox, Nintendo) are kept as owner-only files in the data volume
   (`/data/tokens/`), never in the library database, never shown in a page,
   never written to the logs (the HTTP client's request log is switched off
   because some sign-in calls carry a code in the address).
@@ -374,6 +376,44 @@ app's client ID instead (redirect address
 `https://login.live.com/oauth20_desktop.srf`, personal Microsoft accounts;
 not yet tried with a real app).
 
+### Nintendo Account (unofficial)
+
+No env values needed. In GameManager, open **Settings → Nintendo Account**:
+
+1. Press **Open Nintendo sign-in** and sign in to your Nintendo Account (a PC
+   browser is easiest).
+2. A page with a red **Select this account** button appears. Don't press it:
+   right-click it (long-press on a phone) and choose **Copy link address**.
+   The link starts with `npf`, a string of letters and `://auth#`.
+3. Paste it into Settings and press **Connect** within a few minutes. The link
+   works once.
+
+The server swaps the link's one-time code for a Nintendo session that lasts
+about two years and keeps it in the data volume. GameManager signs in as
+Nintendo's own Store app, the same way Playnite's Nintendo add-on and other
+open-source tools do. Nintendo's terms don't allow that; no bans have been
+reported, but use it at your own risk. When the session lapses, sync stops
+with a "sign in again" message (and an ntfy alert, if set up).
+
+Each sync reads two lists and joins them:
+
+- **Virtual Game Cards** (the Nintendo Account portal's list): every game
+  with a digital licence, played or not, Switch and Switch 2. It needs the
+  account's country, which comes with the sign-in. Cards that only hold
+  add-ons (DLC for a game on a cartridge) are skipped. If Nintendo changes
+  this list and sync keeps failing, switch off **Digital library** under
+  "What to import" to carry on with the play history alone.
+- **Play history** (the Nintendo Store app's): every game launched on the
+  account, cartridges included, with minutes played and the last time played.
+  A game here with no Virtual Game Card was most likely played from a
+  cartridge (free games show up the same way).
+
+Nintendo Switch Online apps (NES, SNES and the other classics) come with the
+subscription and are left out. There are no purchase dates, wishlist or add-on
+list. Pictures and details come from Nintendo's European store search, as for
+the Switch list. Cartridges you have never played aren't in either list: add
+them by hand or with the Switch list below.
+
 ### Ubisoft Connect, EA app and Switch lists
 
 Ubisoft, EA and Nintendo have no API to read a library from, so these take a
@@ -451,7 +491,7 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
   games), then IGDB (when it's switched on), and SteamGridDB last (only with a
   key). A picture that won't download is taken from the next source. Details
   only fill fields that are still empty.
-- **Nintendo.** Switch games (added by hand or from an uploaded list) are
+- **Nintendo.** Switch games (from the Nintendo Account, added by hand or from an uploaded list) are
   looked up by title in Nintendo's European store search: box art, a wide
   banner, a description, genres and the release year. Unofficial; no key. A
   title match must have the same numbers, so a sequel is never taken.
@@ -578,7 +618,7 @@ gamemanager/
   web.py            routes and page data
   library.py        queries, import rules, duplicates, merging
   sync.py           runs importers, records status, background schedule
-  importers/        Steam, Epic, GOG, PlayStation, Xbox, uploaded lists, RetroManager
+  importers/        Steam, Epic, GOG, PlayStation, Xbox, Nintendo, uploaded lists, RetroManager
   vault.py          login tokens and uploaded lists in the data volume
   metadata/igdb.py  IGDB covers and details
   netguard.py       home-network guard and security headers

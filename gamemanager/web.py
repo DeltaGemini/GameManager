@@ -46,6 +46,7 @@ from .prices.service import PRICES_KEY
 from .prices.service import STORES as PRICE_STORES
 from .prices.sources import ITAD_KEY, SourceError
 from .settings_store import schedule_zone, valid_zone
+from .stats import library_stats
 from .sync import ART_KEY, META_KEY, SyncService, unexpected
 
 HERE = Path(__file__).parent
@@ -801,6 +802,16 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             # Nothing in the library matches and nothing is kept: the page asks the stores by itself.
             auto_prices=bool(result["none"] and found is None and len(q.strip()) >= 3),
         )
+
+    @app.get("/stats", response_class=HTMLResponse)
+    def stats_page(request: Request):
+        dlc = service.db.one(
+            "SELECT COUNT(DISTINCT g.id) AS n FROM games g JOIN entries e ON e.game_id = g.id "
+            "WHERE g.kind = 'dlc' AND e.status = 'owned'"
+        )
+        data = library_stats(lib.all_games(), dlc["n"] if dlc else 0, lib.duplicate_count())
+        cols = lib.collections()
+        return render(request, "stats.html", page="library", s=data, cols=cols)
 
     @app.get("/pick", response_class=HTMLResponse)
     def pick_page(

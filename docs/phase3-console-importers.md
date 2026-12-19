@@ -1,101 +1,92 @@
-# Phase 3 design notes: PlayStation and Xbox importers
+# PlayStation and Xbox importers
 
-Status: design only. Nothing here is built yet. Until it is, PlayStation and
-Xbox games are added by hand on the Sync page.
+Status: built (`gamemanager/importers/psn.py`, `gamemanager/importers/xbox.py`).
+Tested against made-up fixtures only; not yet tried on a real account. Both are
+unofficial and may break. User-facing steps are in the README.
 
 Both follow the pattern phase 2 set for Epic and GOG
 (`gamemanager/importers/login.py`): a one-time sign-in from Settings on a phone
 or PC, a pasted code, tokens kept only in the server's data volume
 (`/data/tokens/<source>.json`, owner-only), refreshed on each sync, and plain
-failure messages on the Sync page. Neither console maker publishes a library
-API, so both importers are unofficial and may break.
-
-The hard requirement for both is the same: **only games the user bought**. PS
-Plus and Game Pass titles must never be imported.
+failure messages on the Sync page.
 
 ## PlayStation (`psn`)
 
-**Sign-in** (the flow the open-source `psnawp` library uses):
+**Sign-in** (as the open-source psn-api and psnawp libraries do):
 
-1. Settings links to playstation.com. The user signs in there, then opens
+1. Settings links to playstation.com. The user signs in, then opens
    `https://ca.account.sony.com/api/v1/ssocookie` in the same browser, which
-   shows `{"npsso":"<64 characters>"}`.
-2. The user pastes that into Settings (`extract_code` gets a new `npsso` field).
-3. The server swaps the NPSSO for an authorisation code (Sony's
-   `/api/authz/v3/oauth/authorize` with the PlayStation app's public client and
-   the NPSSO as a cookie, read from the redirect), then for access and refresh
-   tokens at `/api/authz/v3/oauth/token`. The NPSSO itself is not kept.
-4. The refresh token lasts about two months. Auto-sync renews it; if it lapses,
-   Settings shows EXPIRED OR REJECTED and the user pastes a new NPSSO.
+   shows `{"npsso":"<64 characters>"}`, and pastes it (`code_field = "npsso"`).
+2. The server swaps the NPSSO for an authorisation code
+   (`/api/authz/v3/oauth/authorize` with the PlayStation app's public client and
+   the NPSSO as a cookie, read from the 302 redirect), then for access and
+   refresh tokens at `/api/authz/v3/oauth/token`. The NPSSO is not kept.
+3. The refresh token lasts about two months (`refresh_expires_at`). Each sync
+   renews the access token; when the refresh token lapses, Settings shows
+   EXPIRED OR REJECTED and the user pastes a new NPSSO.
 
-**Owned games:** the PlayStation website's purchased-games list
-(`web.np.playstation.com/api/graphql/v1/op`, operation
-`getPurchasedGameList`, platforms PS4 and PS5, paged). Each entry has a name,
-platform, product id and a `membership` field.
+**Bought games:** `web.np.playstation.com/api/graphql/v1/op`, persisted query
+`getPurchasedGameList` (hash in `PURCHASED_HASH`, taken from psn-api 2.18),
+platforms PS4 and PS5, 24 per page, following `pageInfo`.
 
-- Keep entries with `membership == "NONE"`. Drop `PS_PLUS` (and any other
-  subscription value): that is the subscription filter.
-- That call is a *persisted query* identified by a hash that Sony changes from
-  time to time. Keep the hash in one constant and say so in the error message
-  ("PlayStation changed its website; check for a GameManager update").
-- Store link: `https://store.playstation.com/product/<productId>`.
-- PS3 and Vita purchases are not in that list. Leave those to manual entries.
+- Keep `membership == "NONE"`; drop `PS_PLUS` and anything else (counted in the
+  Sync message).
+- PS4 and PS5 versions share a `conceptId`, which is the external id; the
+  platform shows "PS5, PS4".
+- Store link: `store.playstation.com/concept/<conceptId>` (or `/product/<id>`).
+- `image.url` is offered as a cover, after IGDB in `ART_ORDER` since it is a
+  square icon.
+- Sony changes the hash now and then. A GraphQL error or a missing
+  `purchasedTitlesRetrieve` gives "PlayStation changed its website; check for a
+  GameManager update".
 
-**DLC:** the purchased list mixes add-ons in. Its `entitlement` type can mark
-them; otherwise match `"<base game> – <add-on>"` titles like GOG's
-`guess_parent`. Verify on a real account before building.
-
-**Wishlist:** the PS Store wishlist is another persisted GraphQL query. Treat it
-as best effort, as Epic's is: a failure leaves owned games importing and adds
-"Wishlist skipped" to the Sync message.
-
-**Not used:** the trophy and "played titles" lists. They show what was played,
-including PS Plus and free trials, not what was bought.
+**Not available:** add-ons (the purchased list has games only), the PS Store
+wishlist (no known stable persisted query), PS3 and Vita purchases. The trophy
+and "played" lists are not used: they include PS Plus and trials.
 
 ## Xbox (`xbox`)
 
-**Sign-in** (Microsoft account OAuth, as `xbox-webapi-python` does):
+**Finding during the build:** the Microsoft Store collections service
+(`collections.mp.microsoft.com`) only answers a publisher about its own
+products, so no app can list everything an account bought. The only list a
+Microsoft account can read is its **title history** (`titlehub.xboxlive.com`).
 
-1. The user registers a free personal app in the Microsoft Entra (Azure) portal
-   once, with a redirect address of `http://localhost/gamemanager` (nothing
-   needs to listen there), and puts its client ID in the server env file as
-   `XBOX_CLIENT_ID` (a public client, so no secret). This keeps GameManager
-   from borrowing another app's identity.
-2. Settings links to Microsoft's sign-in page (`login.live.com`, scopes
-   `Xboxlive.signin Xboxlive.offline_access`). After signing in, the browser
-   lands on the localhost address, which fails to load; the user copies that
-   address (it carries `code=`) and pastes it, exactly as for GOG.
-3. The server swaps the code for Microsoft tokens, then for an Xbox Live user
-   token (`user.auth.xboxlive.com`) and XSTS tokens (`xsts.auth.xboxlive.com`).
-   Only the Microsoft refresh token needs keeping; the rest are re-made on
-   each sync.
+**Sign-in** (as the Xbox app and open-source Xbox Live libraries do):
 
-**Owned games:** this is the uncertain part, to prototype first.
+1. Settings links to `login.live.com/oauth20_authorize.srf` with the Xbox app's
+   public client ID and scope `service::user.auth.xboxlive.com::MBI_SSL`. The
+   browser lands on `login.live.com/oauth20_desktop.srf?code=...`; the user
+   pastes that address, as for GOG.
+2. The server swaps the code for a Microsoft login at `oauth20_token.srf` and
+   keeps it (access and refresh tokens only).
+3. Each sync makes an Xbox Live user token (`RpsTicket` `t=<token>`) and an XSTS
+   token for `http://xboxlive.com`. Neither is stored. XSTS `XErr` codes (no
+   Xbox profile, child account, country) get plain messages.
+4. `XBOX_CLIENT_ID` (env file) swaps in the user's own Entra app; a GUID client
+   uses scope `XboxLive.signin offline_access` and `d=<token>`. Untested.
 
-- Preferred: the Microsoft Store collections service
-  (`collections.mp.microsoft.com`, "query collections"), which lists
-  entitlements with an acquisition type. Keep `Single` (bought); drop
-  `Recurring` and other subscription types (Game Pass). It needs an XSTS token
-  for the licensing relying party; confirm that a personal app may request it.
-- Fallback: `titlehub.xboxlive.com` title history. It lists games played or
-  installed, including Game Pass titles, so it can't tell bought from
-  subscribed. If it is the only option, import it as "played" only after the
-  user agrees, and say so on the Settings page. Do not ship it silently.
-- Product details and store links: `displaycatalog.mp.microsoft.com` by
-  product id; link `https://www.xbox.com/games/store/<slug>/<productId>`.
+**Games:** `titlehub.xboxlive.com/users/xuid(<xuid>)/titles/titlehistory/
+decoration/Detail,GamePass,Image,ProductId`.
 
-**Wishlist:** Microsoft's wishlist service is undocumented. Leave it out of
-phase 3 unless the prototype finds a stable call.
+- Keep `type == "Game"` on Xbox Series, Xbox One, Xbox 360 or PC; drop apps and
+  phone-only titles.
+- Drop titles with `gamePass.isGamePass` unless the Xbox-only option
+  "Include Game Pass games" is on (`Importer.extra_options`, stored with the
+  wishlist and DLC choices). This also drops bought games that are in Game
+  Pass; Settings and the README say so.
+- External id: `titleId`. Store link: `microsoft.com/store/productId/<id>`, or
+  an xbox.com search when there is no product id.
+- Pictures from `images` (BoxArt, SuperHeroArt, Logo, Screenshot; `http://`
+  turned into `https://`); description, developer, genres and year from
+  `detail`.
 
-**Not used:** OpenXBL (xbl.io). It is easy, but it sends the account's data
-through a third-party service, which this project avoids.
+**Not available:** add-ons and the wishlist.
 
-## Shared work for phase 3
+**Not used:** OpenXBL (xbl.io). It sends the account's data through a
+third-party service, which this project avoids.
 
-- `PlannedIntegration` entries for `psn` and `xbox` become `LoginImporter`
-  subclasses. `login_steps`, `notes` and the Settings page come for free.
-- `extract_code` learns the NPSSO JSON shape.
-- Fixtures: made-up games only, including at least one PS Plus entry and one
-  Game Pass entry that the tests prove are dropped.
-- The CI checks (test, docker, Secrets and personal data) must pass; no real
-  account ids, tokens, gamertags or library data in the repository.
+## Fixtures
+
+Made-up games only (`tests/fixtures/psn_purchased_page*.json`,
+`tests/fixtures/xbox_titlehub.json`), including a PS Plus entry and a Game Pass
+entry that the tests prove are dropped.

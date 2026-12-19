@@ -32,8 +32,16 @@ from .store import MAX_SCREENSHOTS, ArtError, ArtStore
 log = logging.getLogger("gamemanager.art")
 
 # Where pictures are taken from, best first. IGDB is the fallback for everything.
-ART_ORDER = ["steam", "gog", "epic", "switch", "ubi", "ea", "retro", "igdb"]
-SOURCE_LABELS = {"steam": "Steam", "gog": "GOG", "epic": "Epic", "igdb": "IGDB"}
+# PlayStation's own picture is a square icon, so IGDB's box art is tried first.
+ART_ORDER = ["steam", "gog", "epic", "xbox", "switch", "ubi", "ea", "retro", "igdb", "psn"]
+SOURCE_LABELS = {
+    "steam": "Steam",
+    "gog": "GOG",
+    "epic": "Epic",
+    "igdb": "IGDB",
+    "psn": "PlayStation",
+    "xbox": "Xbox",
+}
 SINGLE_KINDS = ("cover", "hero", "logo", "header")
 BATCH = 300  # games per run; the rest wait for the next run
 STEAM_PAUSE = 1.6  # Steam's store allows about 200 requests in 5 minutes
@@ -49,7 +57,7 @@ def candidates(entries: list[dict], igdb_images: dict[str, str]) -> list[tuple[s
             found.append((e["source"], images))
     if igdb_images:
         found.append(("igdb", igdb_images))
-    found.sort(key=lambda c: ART_ORDER.index(c[0]) if c[0] in ART_ORDER else len(ART_ORDER) - 1)
+    found.sort(key=lambda c: ART_ORDER.index(c[0]) if c[0] in ART_ORDER else ART_ORDER.index("igdb"))
     return found
 
 

@@ -1,0 +1,84 @@
+{
+ "data": {
+  "purchasedTitlesRetrieve": {
+   "__typename": "GameList",
+   "games": [
+    {
+     "__typename": "GameLibraryTitle",
+     "conceptId": "10000001",
+     "entitlementId": "EP0000-PPSA00001_00-HOLLOWLANTERN000",
+     "image": {
+      "__typename": "Media",
+      "url": "https://image.api.playstation.com/fake/10000001.png"
+     },
+     "isActive": true,
+     "isDownloadable": true,
+     "isPreOrder": false,
+     "membership": "NONE",
+     "name": "Hollow Lantern",
+     "platform": "PS5",
+     "productId": "EP0000-PPSA00001_00-HOLLOWLANTERN000",
+     "titleId": "PPSA00000_00"
+    },
+    {
+     "__typename": "GameLibraryTitle",
+     "conceptId": "10000001",
+     "entitlementId": "EP0000-CUSA00001_00-HOLLOWLANTERN000",
+     "image": {
+      "__typename": "Media",
+      "url": "https://image.api.playstation.com/fake/10000001.png"
+     },
+     "isActive": true,
+     "isDownloadable": true,
+     "isPreOrder": false,
+     "membership": "NONE",
+     "name": "Hollow Lantern",
+     "platform": "PS4",
+     "productId": "EP0000-CUSA00001_00-HOLLOWLANTERN000",
+     "titleId": "CUSA00000_00"
+    },
+    {
+     "__typename": "GameLibraryTitle",
+     "conceptId": "10000002",
+     "entitlementId": "EP0000-PPSA00002_00-TIDEBREAKER00000",
+     "image": {
+      "__typename": "Media",
+      "url": "https://image.api.playstation.com/fake/10000002.png"
+     },
+     "isActive": true,
+     "isDownloadable": true,
+     "isPreOrder": false,
+     "membership": "NONE",
+     "name": "Tidebreaker Saga",
+     "platform": "PS5",
+     "productId": "EP0000-PPSA00002_00-TIDEBREAKER00000",
+     "titleId": "PPSA00000_00"
+    },
+    {
+     "__typename": "GameLibraryTitle",
+     "conceptId": "10000003",
+     "entitlementId": "EP0000-PPSA00003_00-POCKETCOMET00000",
+     "image": {
+      "__typename": "Media",
+      "url": "https://image.api.playstation.com/fake/10000003.png"
+     },
+     "isActive": true,
+     "isDownloadable": true,
+     "isPreOrder": false,
+     "membership": "PS_PLUS",
+     "name": "Pocket Comet",
+     "platform": "PS5",
+     "productId": "EP0000-PPSA00003_00-POCKETCOMET00000",
+     "titleId": "PPSA00000_00"
+    }
+   ],
+   "pageInfo": {
+    "__typename": "PageInfo",
+    "isLast": false,
+    "offset": 0,
+    "size": 4,
+    "totalCount": 6
+   }
+  }
+ }
+}

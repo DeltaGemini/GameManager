@@ -35,15 +35,20 @@ class Settings:
         )
 
     # Per-integration options -------------------------------------------------
-    def integration(self, source: str) -> dict[str, bool]:
+    def integration(self, source: str, extras: dict[str, bool] | None = None) -> dict[str, bool]:
+        """The options for one integration. ``extras`` names an importer's own
+        choices with their defaults; they are returned alongside the usual ones."""
         stored = self.get(f"integration.{source}", {}) or {}
-        return {
+        out = {
             "enabled": bool(stored.get("enabled", True)),
             "wishlist": bool(stored.get("wishlist", True)),
             "dlc": bool(stored.get("dlc", True)),
         }
+        for name, default in (extras or {}).items():
+            out[name] = bool(stored.get(name, default))
+        return out
 
-    def set_integration(self, source: str, **opts: bool) -> None:
-        cur = self.integration(source)
+    def set_integration(self, source: str, extras: dict[str, bool] | None = None, **opts: bool) -> None:
+        cur = self.integration(source, extras)
         cur.update({k: bool(v) for k, v in opts.items() if k in cur})
         self.set(f"integration.{source}", cur)

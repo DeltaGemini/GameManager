@@ -17,7 +17,7 @@ from . import __version__
 from .art.store import KINDS as ART_KINDS
 from .config import Config, load_config
 from .db import Database
-from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, source_info
+from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, extra_defaults, source_info
 from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
@@ -480,7 +480,11 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "how": importer.how_to_list,
                 "storage": importer.vault.available,
             }
-        opts = settings.integration(key)
+        opts = settings.integration(key, extra_defaults(key))
+        extras = [
+            {"name": o.name, "label": o.label, "hint": o.hint, "on": opts[o.name]}
+            for o in (importer.extra_options if importer else ())
+        ]
         return {
             "key": key,
             "info": info,
@@ -491,6 +495,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "creds": cred_rows,
             "editable": editable,
             "opts": opts,
+            "extras": extras,
             "state": st,
             "manual": key == "switch",
             "setup": importer.setup if importer else None,
@@ -580,10 +585,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         )
 
     @app.post("/settings/integration/{key}")
-    def save_integration(key: str, enabled: str = Form(""), wishlist: str = Form(""), dlc: str = Form("")):
+    async def save_integration(key: str, request: Request):
         if key not in SOURCE_ORDER + [META_KEY]:
             raise HTTPException(404, "Unknown integration")
-        settings.set_integration(key, enabled=bool(enabled), wishlist=bool(wishlist), dlc=bool(dlc))
+        form = await request.form()
+        extras = extra_defaults(key)
+        chosen = {name: bool(form.get(name)) for name in ("enabled", "wishlist", "dlc", *extras)}
+        settings.set_integration(key, extras, **chosen)
         return redirect("/settings", "Saved.", i=key)
 
     def importer_or_404(key: str, kind: type):

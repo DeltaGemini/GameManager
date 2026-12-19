@@ -37,6 +37,7 @@ ignore = ["S101", "S608", "B008"]
 max-line-length = 140
 
 [tool.ruff.lint.per-file-ignores]
+"scripts/make_icon.py" = ["E501", "S603", "S607"]  # one drawing, in long SVG lines; runs local tools
 "tests/*" = ["S", "B"]
 
 [tool.pytest.ini_options]

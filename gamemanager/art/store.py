@@ -35,6 +35,7 @@ SIZES = {
     "header": (920, 430),
     "screenshot": (1280, 800),
     "preview": (480, 480),  # the "Change pictures" page's small copies
+    "thumb": (120, 180),  # a cover's small copy for the Library list's rows
 }
 PREVIEWS = "_previews"  # <data dir>/media/_previews/<hash[:2]>/<hash>.webp
 PREVIEW_DAYS = 7
@@ -102,6 +103,24 @@ class ArtStore:
             return None
         return self.root / str(int(game_id)) / self.filename(kind, n)
 
+    def thumb(self, game_id: int) -> Path | None:
+        """A small copy of a game's cover, made the first time it is asked for and
+        again whenever the cover changes. None when the game has no cover."""
+        cover = self.path(game_id, "cover")
+        if cover is None or not cover.is_file():
+            return None
+        target = cover.with_name("cover-thumb.webp")
+        try:
+            if target.is_file() and target.stat().st_mtime >= cover.stat().st_mtime:
+                return target
+            webp, _w, _h = to_webp(cover.read_bytes(), "thumb")
+        except (OSError, ArtError):
+            return cover
+        tmp = target.with_name(f"cover-thumb.{os.getpid()}.{time.monotonic_ns()}.part")
+        tmp.write_bytes(webp)
+        os.replace(tmp, target)
+        return target
+
     def save(self, game_id: int, kind: str, n: int, source: str, source_url: str, data: bytes) -> Picture:
         """Resize and keep a downloaded picture. Raises ArtError."""
         target = self.path(game_id, kind, n)
@@ -130,6 +149,8 @@ class ArtStore:
                 path = self.path(game_id, k, n)
                 if path is not None:
                     path.unlink(missing_ok=True)
+        if kind == "cover" and self.root:
+            (self.root / str(int(game_id)) / "cover-thumb.webp").unlink(missing_ok=True)
         self.db.execute("DELETE FROM art WHERE game_id = ? AND kind = ?", (game_id, kind))
 
     def preview_path(self, key: str) -> Path | None:

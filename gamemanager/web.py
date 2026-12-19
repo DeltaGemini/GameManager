@@ -55,6 +55,7 @@ NAV = [
 ]
 GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "ℹ️"}
 VIEWS = ("list", "covers")
+PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
 PAGE_SECTIONS = ("appearance", "general", "art")
 MAX_VALUE = 2048
@@ -149,7 +150,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         base = {
             "request": request,
             "nav": NAV,
-            "dupe_count": len(lib.duplicate_pairs()),
+            "dupe_count": lib.duplicate_count(),
             "header_state": "busy" if busy else ("warn" if attention else "ok"),
             "header_text": "Syncing…"
             if busy
@@ -224,12 +225,16 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
 
     # ------------------------------------------------------------ routes
     @app.get("/media/{game_id}/{kind}")
-    def media(game_id: int, kind: str, n: int = 0, v: str = ""):
+    def media(game_id: int, kind: str, n: int = 0, v: str = "", size: str = ""):
         """A picture kept in the data volume. With ?v= the address changes whenever
-        the picture does, so browsers may keep it for a year."""
+        the picture does, so browsers may keep it for a year. size=thumb asks for
+        a cover's small copy."""
         if kind not in ART_KINDS or not 0 <= n <= 9:
             raise HTTPException(404)
-        path = service.art_store.path(game_id, kind, n)
+        if size == "thumb" and kind == "cover" and n == 0:
+            path = service.art_store.thumb(game_id)
+        else:
+            path = service.art_store.path(game_id, kind, n)
         if path is None or not path.is_file():
             raise HTTPException(404)
         cache = "public, max-age=31536000, immutable" if v else "public, max-age=86400"
@@ -384,20 +389,30 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         sort: str = "title",
         view: str = "list",
         selected: Game | None = None,
+        n: int = PAGE,
     ) -> HTMLResponse:
         src = src or []
         view = view if view in VIEWS else "list"
         games = lib.all_games()
         shown = lib.search(games, q=q, own=own, group=group, sources=src, sort=sort)
+        # A big library is drawn a page at a time; "Show more" adds the next page.
+        # The chosen game is always in what is drawn, so its row stays highlighted.
+        n = max(PAGE, n - n % PAGE)
+        if selected is not None:
+            at = next((i for i, g in enumerate(shown) if g.id == selected.id), -1)
+            if at >= n:
+                n = (at // PAGE + 1) * PAGE
         owned = [g for g in games if g.owned]
         show_dlc = bool(settings.get("show_dlc"))
         counts = lib.dlc_counts()
         present = [s for s in SOURCE_ORDER if any(s in g.sources for g in games)]
 
         def link(**change) -> str:
-            params = {"q": q, "own": own, "group": group, "src": src, "sort": sort, "view": view}
+            params = {"q": q, "own": own, "group": group, "src": src, "sort": sort, "view": view, "n": n}
+            if set(change) - {"game", "view", "n"}:
+                params["n"] = PAGE  # other filters: start again at the top
             params.update(change)
-            defaults = {"own": "owned", "group": "all", "sort": "title", "view": "list"}
+            defaults = {"own": "owned", "group": "all", "sort": "title", "view": "list", "n": PAGE}
             params = {k: v for k, v in params.items() if v not in ("", [], None) and defaults.get(k) != v}
             return "/?" + urlencode(params, doseq=True) if params else "/"
 
@@ -427,7 +442,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             src_sel=src,
             sort=sort,
             view=view,
-            tiles=[tile(g, counts, show_dlc, link(game=g.id)) for g in shown],
+            tiles=[tile(g, counts, show_dlc, link(game=g.id)) for g in shown[:n]],
+            more={
+                "next": min(PAGE, len(shown) - n),
+                "href": link(n=n + PAGE, game=selected.id if selected else None) + (f"#g-{shown[n].id}"),
+            }
+            if len(shown) > n
+            else None,
             summary={
                 "owned": len(owned),
                 "sources": len({s for g in owned for s in g.owned_sources}),
@@ -467,11 +488,12 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         sort: str = "title",
         view: str = "list",
         game: int | None = None,
+        n: int = PAGE,
     ):
         selected = lib.get(game) if game is not None else None
         if selected is not None and not selected.entries:
             selected = None
-        return library_page(request, q, own, group, src, sort, view, selected)
+        return library_page(request, q, own, group, src, sort, view, selected, n)
 
     @app.get("/game/{game_id}", response_class=HTMLResponse)
     def game_page(request: Request, game_id: int):
@@ -649,7 +671,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 if key == META_KEY
                 else bool(importer and importer.is_configured())
             ),
-            "count": sum(1 for g in lib.all_games() if key in g.sources) if key != META_KEY else None,
+            "count": lib.source_count(key) if key != META_KEY else None,
             "phase": PLANNED[key].phase if key in PLANNED else None,
         }
 

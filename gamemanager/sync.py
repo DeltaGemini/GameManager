@@ -52,10 +52,10 @@ class SyncService:
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
-        return IMPORTERS[key](self.config, self._client_factory())
+        return IMPORTERS[key](self.config, self._client_factory)
 
     def igdb(self) -> IGDBClient:
-        return IGDBClient(self.config, self._client_factory())
+        return IGDBClient(self.config, self._client_factory)
 
     def state(self, key: str) -> dict:
         row = self.db.one("SELECT * FROM integration_state WHERE source = ?", (key,))

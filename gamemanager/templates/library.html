@@ -88,7 +88,7 @@
     {% if view == 'covers' %}
     <div class="cover-grid">
       {% for t in tiles %}
-      <a class="cover-tile{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+      <a id="g-{{ t.game.id }}" class="cover-tile{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
         <div class="covwrap">
           {{ cover(t.game, t.pal, t.kind_label) }}
           {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag">x{{ t.copies }}</span>{% endif %}
@@ -101,11 +101,11 @@
     {% else %}
     <div class="games">
       {% for t in tiles %}
-      <a class="game-item{% if t.game.banner_src %} has-bg{% endif %}{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
-        {% if t.game.banner_src %}<img class="game-bg" src="{{ t.game.banner_src }}" alt="" loading="lazy">{% endif %}
+      <a id="g-{{ t.game.id }}" class="game-item{% if t.game.banner_src %} has-bg{% endif %}{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+        {% if t.game.banner_src %}<img class="game-bg" src="{{ t.game.banner_src }}" alt="" loading="lazy" decoding="async">{% endif %}
         <span class="game-scrim"></span>
         <span class="game-card-content">
-          <span class="game-thumb">{{ cover(t.game, t.pal, t.kind_label) }}</span>
+          <span class="game-thumb">{{ cover(t.game, t.pal, t.kind_label, thumb=True) }}</span>
           <span class="game-text">
             <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
             <span class="game-sub">{{ t.sub }}</span>
@@ -115,6 +115,12 @@
         </span>
       </a>
       {% endfor %}
+    </div>
+    {% endif %}
+    {% if more %}
+    <div class="show-more">
+      <a class="btn btn-secondary" href="{{ more.href }}">Show {{ more.next }} more</a>
+      <span class="muted">Showing {{ tiles|length }} of {{ summary.shown }}</span>
     </div>
     {% endif %}
   </section>

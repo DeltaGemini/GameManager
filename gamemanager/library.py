@@ -6,6 +6,7 @@ import json
 import sqlite3
 import uuid
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from .art.store import Picture, load_pictures
 from .db import Database
@@ -48,6 +49,12 @@ class Game:
         return pic.url if pic else None
 
     @property
+    def cover_thumb_src(self) -> str | None:
+        """A small copy of the cover, for the list's rows."""
+        src = self.cover_src
+        return src + "&size=thumb" if src else None
+
+    @property
     def banner_src(self) -> str | None:
         """A wide picture for a list row: the store header, else the cover."""
         pic = self.picture("header")
@@ -69,7 +76,7 @@ class Game:
                 seen.append(label)
         return seen
 
-    @property
+    @cached_property  # asked many times per game while drawing the Library
     def sources(self) -> list[str]:
         seen: list[str] = []
         for e in self.entries:
@@ -114,6 +121,7 @@ def _game_from_row(row: sqlite3.Row) -> Game:
 class Library:
     def __init__(self, db: Database):
         self.db = db
+        self._dupe_count: tuple[tuple, int] | None = None
 
     # ------------------------------------------------------------------ reads
     def all_games(self, kind: str | None = "game") -> list[Game]:
@@ -165,6 +173,15 @@ class Library:
                 {"name": row["name"], "kind": row["kind"], "owned": False, "wishlist": False, "sources": []}
             )
         return out
+
+    def source_count(self, source: str) -> int:
+        """Games (not DLC) with at least one entry from a source."""
+        row = self.db.one(
+            "SELECT COUNT(DISTINCT e.game_id) AS n FROM entries e JOIN games g ON g.id = e.game_id "
+            "WHERE g.kind = 'game' AND e.source = ?",
+            (source,),
+        )
+        return row["n"] if row else 0
 
     def dlc_counts(self) -> dict[int, int]:
         counts: dict[int, int] = {}
@@ -253,6 +270,22 @@ class Library:
                     pairs.append({"score": found[0], "reason": found[1], "keep": keep, "drop": drop})
         pairs.sort(key=lambda p: (-p["score"], p["keep"].title.lower()))
         return pairs
+
+    def duplicate_count(self) -> int:
+        """How many pairs wait for review, for the menu badge on every page.
+
+        Finding pairs compares titles, which is slow in a big library, so the
+        answer is kept until the set of games or the decisions change. Titles
+        never change once a game exists, so ids and counts are enough to tell.
+        """
+        row = self.db.one(
+            "SELECT (SELECT COUNT(*) FROM games) AS n, (SELECT TOTAL(id) FROM games) AS s, "
+            "(SELECT MAX(id) FROM games) AS m, (SELECT COUNT(*) FROM dupe_decisions) AS d"
+        )
+        key = tuple(row) if row else ()
+        if self._dupe_count is None or self._dupe_count[0] != key:
+            self._dupe_count = (key, len(self.duplicate_pairs()))
+        return self._dupe_count[1]
 
     # ----------------------------------------------------------------- writes
     def merge(self, keep_id: int, drop_id: int) -> bool:

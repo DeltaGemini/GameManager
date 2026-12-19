@@ -50,7 +50,8 @@ to each store page and to the matching RetroManager entry, and answers
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
 | PlayStation | Automatic, **unofficial** | One-time sign-in from Settings (paste an NPSSO); PS4 and PS5 games you bought, not PS Plus |
 | Xbox | Automatic, **unofficial** | One-time Microsoft sign-in from Settings; your Xbox title history, Game Pass games left out by default |
-| Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG and Epic, kept on the server |
+| Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG, Epic, Nintendo and RetroManager, kept on the server; pick any game's pictures by hand |
+| SteamGridDB art | Optional, off until a key is entered | Community covers, banners and logos for games nothing else has |
 | IGDB metadata | Automatic, off by default | Fills what the stores don't have; DLC lists |
 
 Subscription libraries (Game Pass, PS Plus and similar) are not imported.
@@ -384,9 +385,28 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
 **Look at every game again** and **Remove all pictures**.
 
 - **Where from.** Each game's own store first, in the order Steam, GOG, Epic,
-  Xbox, then IGDB (when it's switched on) for whatever the stores don't have. A
-  picture that won't download is taken from the next source. Details only
-  fill fields that are still empty.
+  Xbox, Nintendo (Switch games), then RetroManager's own pictures (retro
+  games), then IGDB (when it's switched on), and SteamGridDB last (only with a
+  key). A picture that won't download is taken from the next source. Details
+  only fill fields that are still empty.
+- **Nintendo.** Switch games (added by hand or from an uploaded list) are
+  looked up by title in Nintendo's European store search: box art, a wide
+  banner, a description, genres and the release year. Unofficial; no key. A
+  title match must have the same numbers, so a sequel is never taken.
+- **RetroManager.** Retro games use the box art (`box2d`), fan art, wheel and
+  screenshots RetroManager already has, read through its `/api/media/` with
+  the address and profile under Settings → RetroManager. These are the only
+  pictures fetched from the home network, and only from that address.
+- **SteamGridDB (optional).** Off until you paste a free API key (steamgriddb.com,
+  Preferences › API) into Settings → Art and details and press **Save and
+  test**. It is asked only about games still missing a cover, banner or logo,
+  by Steam app id where known, otherwise by title.
+- **Pick by hand.** On a game's page, **Change pictures** shows every source's
+  cover, banner, logo, list picture and screenshots side by side. **Use this**
+  keeps that choice, even after **Remove all pictures**; **Show no …** hides a
+  kind; **Back to automatic** lets GameManager choose again. If the pictures are
+  of the wrong game, **Wrong game?** searches IGDB and SteamGridDB by another
+  title so you can pick the right one.
 - **No keys needed** for the stores: these are the addresses the stores' own
   pages and launchers use (Steam's store API and image server, GOG's public
   catalogue, and the Epic catalogue the Epic sign-in already reads). They are

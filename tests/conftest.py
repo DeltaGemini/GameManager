@@ -50,6 +50,7 @@ FAKE_PROFILE = "player-one"
 FAKE_ADMIN = "admin-one"
 FAKE_PIN = "4321"
 FAKE_COOKIE = "signed-test-cookie"
+RETRO_MEDIA: list[str] = []
 
 
 def retro_handler(request: httpx.Request) -> httpx.Response:
@@ -71,6 +72,13 @@ def retro_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"success": False, "error": "Sign in first.", "sign_in": True})
     if path == "/api/systems":
         return httpx.Response(200, json=load_fixture("retromanager_systems.json"))
+    if path.startswith("/api/media/"):
+        RETRO_MEDIA.append(path)
+        if "fanart" in path:
+            return httpx.Response(200, content=picture(1920, 1080), headers={"content-type": "image/jpeg"})
+        if "screenshots" in path:
+            return httpx.Response(404, json={"error": "File not found"})
+        return httpx.Response(200, content=picture(640, 900, "PNG"), headers={"content-type": "image/png"})
     games = load_fixture("retromanager_games.json")
     parts = path.split("/")
     if len(parts) == 5 and parts[1:3] == ["api", "systems"] and parts[4] == "games" and parts[3] in games:
@@ -294,6 +302,8 @@ def picture_handler(request: httpx.Request) -> httpx.Response:
     the wishlisted game is not there, as happens for real."""
     url = str(request.url)
     PICTURE_REQUESTS.append(url)
+    if "rm_profile" in request.headers.get("cookie", ""):
+        return httpx.Response(400, text="RetroManager's sign-in cookie went to another host")
     if "missing" in url or url.endswith("/910010/logo.png"):
         return httpx.Response(404, text="Not found")
     if "hero" in url or "_bg" in url or "-bg" in url:
@@ -304,6 +314,8 @@ def picture_handler(request: httpx.Request) -> httpx.Response:
 
 
 PICTURE_HOSTS = (
+    "www.nintendo.com",
+    "cdn2.steamgriddb.com",
     "shared.akamai.steamstatic.com",
     "images.gog-statics.com",
     "images.igdb.com",
@@ -311,6 +323,58 @@ PICTURE_HOSTS = (
     "image.api.playstation.com",
     "store-images.s-microsoft.com",
 )
+
+
+NINTENDO_SEARCHES: list[str] = []
+SGDB_REQUESTS: list[str] = []
+SGDB_KEY = "FAKE-sgdb-key-0000"
+SGDB_GAMES = {"Starfall Drift": 501, "Quiet Meridian": 502, "Quiet Meridian 2": 503}
+
+
+def sgdb_handler(request: httpx.Request) -> httpx.Response:
+    """Mimics SteamGridDB's API v2. Game 501 is Steam app 910001."""
+    path = request.url.path.removeprefix("/api/v2/")
+    SGDB_REQUESTS.append(path)
+    if request.headers.get("authorization") != f"Bearer {SGDB_KEY}":
+        return httpx.Response(401, json={"success": False, "errors": ["Authentication Required"]})
+    if path.startswith("search/autocomplete/"):
+        term = path.rsplit("/", 1)[1].replace("%20", " ").lower()
+        hits = [
+            {"id": i, "name": n, "release_date": 1577836800}
+            for n, i in SGDB_GAMES.items()
+            if term in n.lower()
+        ]
+        return httpx.Response(200, json={"success": True, "data": hits})
+    if path == "games/steam/910001":
+        return httpx.Response(200, json={"success": True, "data": {"id": 501, "name": "Starfall Drift"}})
+    if path.startswith("games/steam/"):
+        return httpx.Response(404, json={"success": False, "errors": ["Game not found"]})
+    kind, _, game = path.split("/")[:3]
+    url = f"https://cdn2.steamgriddb.com/{kind}/fake-{game}-{kind}." + ("png" if kind == "logos" else "jpg")
+    return httpx.Response(200, json={"success": True, "data": [{"id": 1, "url": url}]})
+
+
+def igdb_handler(request: httpx.Request) -> httpx.Response:
+    query = request.content.decode()
+    games = [
+        {
+            "id": 71,
+            "name": "Quiet Meridian",
+            "first_release_date": 1262304000,
+            "cover": {"image_id": "qm-cover"},
+        },
+        {
+            "id": 72,
+            "name": "Quiet Meridian: Lost Shore",
+            "artworks": [{"image_id": "qm2-art"}],
+            "cover": {"image_id": "qm2-cover"},
+        },
+    ]
+    if "where id = 72" in query:
+        return httpx.Response(200, json=[games[1]])
+    if "search" in query:
+        return httpx.Response(200, json=games)
+    return httpx.Response(200, json=[])
 
 
 def mock_client() -> httpx.Client:
@@ -340,8 +404,19 @@ def mock_client() -> httpx.Client:
             "titlehub.xboxlive.com",
         ):
             return xbox_handler(request)
-        if request.url.host == "retromanager.test":
+        if request.url.host in ("retromanager.test", "retromanager.lan"):
             return retro_handler(request)
+        if request.url.host == "searching.nintendo-europe.com":
+            NINTENDO_SEARCHES.append(request.url.params.get("q"))
+            if request.url.params.get("q") == "Lantern Tide":
+                return httpx.Response(200, json=load_fixture("nintendo_search.json"))
+            return httpx.Response(200, json={"response": {"numFound": 0, "docs": []}})
+        if request.url.host == "www.steamgriddb.com":
+            return sgdb_handler(request)
+        if request.url.host == "id.twitch.tv":
+            return httpx.Response(200, json={"access_token": "fake-igdb-token", "expires_in": 3600})
+        if request.url.host == "api.igdb.com":
+            return igdb_handler(request)
         if request.url.host == "webpage.test":
             return httpx.Response(
                 200,
@@ -361,6 +436,9 @@ def reset_broken():
         BROKEN[k] = False
     CONSOLE.update(psn_hash_changed=False, xsts_error=0, psn_requests=[])
     PICTURE_REQUESTS.clear()
+    RETRO_MEDIA.clear()
+    NINTENDO_SEARCHES.clear()
+    SGDB_REQUESTS.clear()
     yield
 
 

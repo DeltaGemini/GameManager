@@ -14,6 +14,9 @@ DEFAULTS: dict[str, Any] = {
     # Pictures and details from the stores, kept in the data volume.
     "art_enabled": True,
     "art_screenshots": True,
+    "art_retro": True,  # RetroManager's own pictures for retro games
+    "art_nintendo": True,  # Nintendo's European store for Switch games
+    "art_sgdb": True,  # SteamGridDB, only ever used once its key is entered
 }
 
 

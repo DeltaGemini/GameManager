@@ -48,7 +48,7 @@ class SyncService:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.art_store = ArtStore(db, config.data_dir)
-        self.art = ArtService(db, self.art_store, self.settings, self._client_factory)
+        self.art = ArtService(db, self.art_store, self.settings, self._client_factory, config=config)
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:

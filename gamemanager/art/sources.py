@@ -164,3 +164,88 @@ def epic_images(key_images: Any) -> dict[str, str]:
         if url:
             out[kind] = url
     return out
+
+
+# -------------------------------------------------------------- Nintendo
+# The search behind Nintendo's European website. No key; unofficial.
+NINTENDO_SEARCH = "https://searching.nintendo-europe.com/en/select"
+NINTENDO_FILTER = "type:GAME AND system_type:nintendoswitch*"
+
+
+def nintendo_params(title: str) -> dict[str, str]:
+    return {"q": title, "fq": NINTENDO_FILTER, "rows": "8", "wt": "json"}
+
+
+def nintendo_docs(body: Any) -> list[dict]:
+    docs = ((body or {}).get("response") or {}).get("docs") if isinstance(body, dict) else None
+    return [d for d in docs or [] if isinstance(d, dict) and isinstance(d.get("title"), str)]
+
+
+def _https(url: Any) -> str | None:
+    if not isinstance(url, str) or not url:
+        return None
+    if url.startswith("//"):
+        url = "https:" + url
+    return url if url.startswith("https://") else None
+
+
+def nintendo_details(doc: Any) -> tuple[dict[str, Any], dict[str, str]]:
+    """(details, pictures) from one Nintendo search result. Nintendo gives a box
+    (packshot) and a wide banner; the banner is small, so it is used as the
+    header behind a list row rather than as the game page's big banner."""
+    if not isinstance(doc, dict):
+        return {}, {}
+    pictures: dict[str, str] = {}
+    cover = _https(doc.get("image_url"))
+    if cover:
+        pictures["cover"] = cover
+    wide = _https(doc.get("image_url_h2x1_s")) or _https(doc.get("image_url_h16x9_s"))
+    if wide:
+        pictures["header"] = wide
+    genres = [g for g in doc.get("pretty_game_categories_txt") or [] if isinstance(g, str)]
+    released = doc.get("dates_released_dts") or [doc.get("pretty_date_s")]
+    details = {
+        "description": plain(doc.get("product_catalog_description_s") or doc.get("excerpt")),
+        "genre": ", ".join(genres[:3]) or None,
+        "developer": None,  # Nintendo lists the publisher, not the developer
+        "year": year_of(released[0] if isinstance(released, list) and released else None),
+    }
+    return details, pictures
+
+
+# ---------------------------------------------------------- RetroManager
+# RetroManager's pictures are kept on the home network, so they are marked
+# "rm:<media path>" and fetched from the RetroManager address in Settings,
+# signed in as its profile (see art/retro.py), never through the internet guard.
+RETRO_PREFIX = "rm:"
+RETRO_KINDS = (
+    ("cover", ("box2d", "thumbnail", "image")),
+    ("hero", ("fanart",)),
+    ("logo", ("wheel", "marquee")),
+    ("screenshot_1", ("screenshot",)),
+    ("screenshot_2", ("screenshottitle",)),
+)
+
+
+def retro_images(game: Any) -> dict[str, str]:
+    """Picture paths from one RetroManager game (``/api/systems/<s>/games``)."""
+    if not isinstance(game, dict):
+        return {}
+    out: dict[str, str] = {}
+    for kind, fields in RETRO_KINDS:
+        path = next((game[f] for f in fields if isinstance(game.get(f), str) and game[f].strip()), None)
+        if path and safe_media_path(path):
+            out[kind] = RETRO_PREFIX + safe_media_path(path)
+    return out
+
+
+def safe_media_path(path: str) -> str | None:
+    """A RetroManager media path (``<system>/<folder>/<file>``) or None if it
+    could reach outside RetroManager's media folder."""
+    clean = path.strip().removeprefix("./").replace("\\", "/")
+    parts = clean.split("/")
+    if not clean or clean.startswith("/") or "://" in clean or any(p in ("", ".", "..") for p in parts):
+        return None
+    if len(parts) < 3 or any(ord(ch) < 32 for ch in clean):
+        return None
+    return clean

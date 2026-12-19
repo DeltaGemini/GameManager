@@ -34,7 +34,7 @@
           {% if g.system %}<dt>System</dt><dd>{{ g.system }}</dd>{% endif %}
         </dl>
         {% if g.description %}<p class="gd-desc">{{ g.description }}</p>{% endif %}
-        {% if g.art_credits %}<p class="gd-note gd-credit">Pictures from {{ g.art_credits|join(', ') }}</p>{% endif %}
+        <p class="gd-note gd-credit">{% if g.art_credits %}Pictures from {{ g.art_credits|join(', ') }}. {% endif %}<a href="/game/{{ g.id }}/art">Change pictures</a></p>
       </div>
     </div>
     <div class="gd-sections">

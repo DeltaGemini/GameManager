@@ -6,7 +6,6 @@ entered in Settings (or the server env file), and the "Metadata" toggle switched
 
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -15,7 +14,7 @@ import httpx
 
 from ..config import Config
 from ..importers.base import Credential, ImporterError
-from ..matching import loose_key, similarity
+from ..matching import best_title_match
 
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"  # noqa: S105 - a URL, not a secret
 GAMES_URL = "https://api.igdb.com/v4/games"
@@ -80,10 +79,8 @@ class IGDBClient:
         self._token_expires = time.time() + float(body.get("expires_in", 3600))
         return self._token
 
-    def search(self, title: str) -> list[dict]:
+    def _query(self, query: str) -> list[dict]:
         token = self._auth()
-        safe = title.replace("\\", " ").replace('"', " ")
-        query = f'search "{safe}"; fields {FIELDS}; where version_parent = null; limit 8;'
         try:
             resp = self.client.post(
                 GAMES_URL,
@@ -104,7 +101,20 @@ class IGDBClient:
             return []
         if resp.status_code >= 400:
             raise ImporterError(f"IGDB answered HTTP {resp.status_code}.")
-        return resp.json()
+        try:
+            body = resp.json()
+        except ValueError:
+            raise ImporterError("IGDB sent an answer that isn't JSON.") from None
+        return [r for r in body if isinstance(r, dict) and "id" in r] if isinstance(body, list) else []
+
+    def search(self, title: str) -> list[dict]:
+        safe = title.replace("\\", " ").replace('"', " ")
+        return self._query(f'search "{safe}"; fields {FIELDS}; where version_parent = null; limit 8;')
+
+    def game(self, igdb_id: int) -> Metadata | None:
+        """One game by its IGDB id (a match picked by hand)."""
+        found = self._query(f"fields {FIELDS}; where id = {int(igdb_id)};")
+        return to_metadata(found[0]) if found else None
 
     def lookup(self, title: str) -> Metadata | None:
         results = self.search(title)
@@ -116,36 +126,8 @@ class IGDBClient:
 
 
 def best_match(title: str, results: list[dict]) -> Metadata | None:
-    best, best_score = None, 0.0
-    for r in results:
-        name = r.get("name") or ""
-        if _numbers(name) != _numbers(title):
-            continue  # a sequel or a different year's edition, not this game
-        score = 1.0 if loose_key(name) == loose_key(title) else similarity(name, title)
-        if score > best_score:
-            best, best_score = r, score
-    if best is None or best_score < 0.8:
-        return None
-    return to_metadata(best)
-
-
-_ROMAN = {
-    "ii": "2",
-    "iii": "3",
-    "iv": "4",
-    "v": "5",
-    "vi": "6",
-    "vii": "7",
-    "viii": "8",
-    "ix": "9",
-    "x": "10",
-}
-
-
-def _numbers(title: str) -> list[str]:
-    """The numbers in a title (Roman numerals counted), which must agree for a match."""
-    words = re.findall(r"[a-z0-9]+", title.lower())
-    return [_ROMAN.get(w, w).lstrip("0") or "0" for w in words if w.isdigit() or w in _ROMAN]
+    best = best_title_match(title, results)
+    return to_metadata(best) if best is not None else None
 
 
 def _image_ids(value) -> list[str]:

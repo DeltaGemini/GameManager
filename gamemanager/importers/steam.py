@@ -135,6 +135,8 @@ class SteamImporter(Importer):
                 external_id=str(g["appid"]),
                 title=g.get("name") or f"Steam app {g['appid']}",
                 store_url=STORE_URL.format(appid=g["appid"]),
+                playtime_minutes=_minutes(g.get("playtime_forever")),
+                last_played=_when(g.get("rtime_last_played")),
             )
             for g in response["games"]
         ]
@@ -214,3 +216,23 @@ class SteamImporter(Importer):
                 if appid:
                     out[appid] = item
         return out
+
+
+def _minutes(value) -> int | None:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _when(unix) -> str | None:
+    """Steam's last-played time (Unix seconds; 0 = never) as UTC text."""
+    from datetime import UTC, datetime
+
+    try:
+        ts = int(unix)
+    except (TypeError, ValueError):
+        return None
+    if ts <= 0:
+        return None
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M:%S")

@@ -82,6 +82,7 @@
             <option value="title"{% if sort == 'title' %} selected{% endif %}>Sort: Title A to Z</option>
             <option value="year"{% if sort == 'year' %} selected{% endif %}>Sort: Newest release</option>
             <option value="sources"{% if sort == 'sources' %} selected{% endif %}>Sort: Most copies owned</option>
+            <option value="played"{% if sort == 'played' %} selected{% endif %}>Sort: Most played</option>
           </select>
         </label>
         <button class="btn btn-secondary btn-small" type="submit">Search</button>
@@ -129,7 +130,7 @@
           <span class="game-text">
             <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
             <span class="game-sub">{{ t.sub }}</span>
-            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
+            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.playtime %}<span class="badge" title="Time played on Steam and PlayStation">{{ t.game.playtime|hours }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
           </span>
           {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag" title="Owned {{ t.copies }} times">x{{ t.copies }}</span>{% endif %}
         </span>

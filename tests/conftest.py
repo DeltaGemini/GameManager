@@ -188,7 +188,7 @@ XBOX_USER_TOKEN = "fake-xbl-user-token"
 XBOX_XSTS = "fake-xsts-token"
 XBOX_UHS = "1234567890"
 XBOX_XUID = "2535400000000000"
-CONSOLE = {"psn_hash_changed": False, "xsts_error": 0, "psn_requests": []}
+CONSOLE = {"psn_hash_changed": False, "xsts_error": 0, "psn_requests": [], "psn_played_broken": False}
 
 
 def psn_handler(request: httpx.Request) -> httpx.Response:
@@ -226,6 +226,12 @@ def psn_handler(request: httpx.Request) -> httpx.Response:
                 "token_type": "bearer",
             },
         )
+    if host == "m.np.playstation.com" and path == "/api/gamelist/v2/users/me/titles":
+        if request.headers.get("authorization") not in (f"Bearer {PSN_ACCESS}", f"Bearer {PSN_ACCESS_2}"):
+            return httpx.Response(401, json={"error": {"message": "Invalid token"}})
+        if CONSOLE["psn_played_broken"]:
+            return httpx.Response(500)
+        return httpx.Response(200, json=load_fixture("psn_played.json"))
     if host == "web.np.playstation.com":
         if request.headers.get("authorization") not in (f"Bearer {PSN_ACCESS}", f"Bearer {PSN_ACCESS_2}"):
             return httpx.Response(401, json={"error": {"message": "Invalid token"}})
@@ -395,7 +401,7 @@ def mock_client() -> httpx.Client:
             return epic_handler(request)
         if request.url.host.endswith("gog.com"):
             return gog_handler(request)
-        if request.url.host in ("ca.account.sony.com", "web.np.playstation.com"):
+        if request.url.host in ("ca.account.sony.com", "web.np.playstation.com", "m.np.playstation.com"):
             return psn_handler(request)
         if request.url.host in (
             "login.live.com",
@@ -434,7 +440,7 @@ def mock_client() -> httpx.Client:
 def reset_broken():
     for k in BROKEN:
         BROKEN[k] = False
-    CONSOLE.update(psn_hash_changed=False, xsts_error=0, psn_requests=[])
+    CONSOLE.update(psn_hash_changed=False, xsts_error=0, psn_requests=[], psn_played_broken=False)
     PICTURE_REQUESTS.clear()
     RETRO_MEDIA.clear()
     NINTENDO_SEARCHES.clear()

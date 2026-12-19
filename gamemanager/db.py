@@ -138,7 +138,11 @@ CREATE TABLE IF NOT EXISTS integration_state (
 
 # Columns added after the first release, for databases made before them.
 MIGRATIONS = {
-    "entries": {"images": "TEXT"},  # JSON {kind: url} the store gave for this entry
+    "entries": {
+        "images": "TEXT",  # JSON {kind: url} the store gave for this entry
+        "playtime_minutes": "INTEGER",  # time played, where the source reports it
+        "last_played": "TEXT",  # UTC, where the source reports it
+    },
     "games": {
         "igdb_images": "TEXT",  # JSON {kind: url} from IGDB, used where the stores have none
         "store_checked_at": "TEXT",  # when the store details were last fetched

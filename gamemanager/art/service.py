@@ -19,6 +19,12 @@ internet (``fetch.download``).
 
 Like RetroManager, a source that starts limiting requests is left alone for
 the rest of the run rather than asked for every game.
+
+Progress lives in the database, game by game (``store_checked_at`` and
+``art_checked_at``), and each picture is written whole before it replaces the
+old one, so a run cut short by a container restart loses nothing: the next run
+starts with the games that are still waiting and keeps every picture saved.
+``should_stop`` lets a run end cleanly between games when GameManager shuts down.
 """
 
 from __future__ import annotations
@@ -136,6 +142,7 @@ class ArtService:
         self._client_factory = client_factory
         self.resolver = resolver
         self.sleep = sleep
+        self.should_stop: Callable[[], bool] = lambda: False
         self._retro: RetroMedia | None = None
 
     @property
@@ -159,6 +166,8 @@ class ArtService:
         nintendo_ok = bool(self.settings.get("art_nintendo"))
         with self._client_factory() as client:
             for row in rows:
+                if self.should_stop():
+                    break
                 entries = [
                     dict(e)
                     for e in self.db.query(
@@ -308,6 +317,8 @@ class ArtService:
         with self._client_factory() as client:
             try:
                 for row in rows:
+                    if self.should_stop():
+                        break
                     saved += self._download_game(client, row, want_shots, limited)
                     self.db.execute(
                         "UPDATE games SET art_checked_at = datetime('now') WHERE id = ?", (row["id"],)
@@ -353,14 +364,44 @@ class ArtService:
             found = self._sgdb_lookup(client, game_id, row["title"], limited)
             if found:
                 fill(missing, [("steamgriddb", found)])
-        if (
-            want_shots
-            and not any(k == "screenshot" for k, _ in have)
-            and chosen.get("screenshot") != NO_PICTURE
-        ):
-            saved += self._screenshots(
-                client, game_id, self._chosen_first(offers, chosen.get("screenshot")), limited
+        shots = {n: pic for (k, n), pic in have.items() if k == "screenshot"}
+        if want_shots and chosen.get("screenshot") != NO_PICTURE:
+            if not shots:
+                saved += self._screenshots(
+                    client, game_id, self._chosen_first(offers, chosen.get("screenshot")), limited
+                )
+            elif len(shots) < MAX_SCREENSHOTS:
+                saved += self._more_screenshots(client, game_id, offers, shots, limited)
+        return saved
+
+    def _more_screenshots(
+        self, client: httpx.Client, game_id: int, offers: list, shots: dict, limited: set[str]
+    ) -> int:
+        """Finish screenshots a run stopped part way through: the same source's
+        remaining ones, after those already kept, which are never fetched again."""
+        source = next(iter(shots.values())).source
+        images = next((images for s, images in offers if s == source), None)
+        if images is None or source in limited:
+            return 0
+        kept = {
+            r["source_url"]
+            for r in self.db.query(
+                "SELECT source_url FROM art WHERE game_id = ? AND kind = 'screenshot'", (game_id,)
             )
+        }
+        n, saved = max(shots), 0
+        for url in screenshot_urls(images):
+            if n >= MAX_SCREENSHOTS:
+                break
+            if url in kept:
+                continue
+            result = self._fetch(client, game_id, "screenshot", n + 1, source, url)
+            if result == "limited":
+                limited.add(source)
+                break
+            if result == "ok":
+                n += 1
+                saved += 1
         return saved
 
     def _sgdb_lookup(

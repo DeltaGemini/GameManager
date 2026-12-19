@@ -86,8 +86,8 @@
           </form>
         </div>
         <div class="genrow"><span class="strong">Kept on the server</span><span class="muted small">{{ art.pictures }} pictures, {{ art.size_mb }} MB</span></div>
-        <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if art.running %}Running now…{% elif art.state.last_sync_at %}{{ art.state.last_sync_at }} UTC. {{ art.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
-        {% if art.pending %}<div class="genrow"><span class="strong">Waiting</span><span class="muted small">{{ art.pending }} games. Steam allows about 200 look-ups every 5 minutes, so a big library takes a few runs.</span></div>{% endif %}
+        <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if art.running %}Running now. {{ art.state.message or '' }}{% elif art.state.status == 'running' %}Cut short when GameManager was stopped. It carries on by itself shortly after GameManager starts.{% elif art.state.status == 'interrupted' %}Stopped part way. {{ art.state.message or '' }}{% elif art.state.last_sync_at %}{{ art.state.last_sync_at }} UTC. {{ art.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
+        {% if art.pending %}<div class="genrow"><span class="strong">Waiting</span><span class="muted small">{{ art.pending }} games. Pictures already saved are kept, even over a restart. Steam allows about 200 look-ups every 5 minutes, so a big library takes a while.</span></div>{% endif %}
         <div class="actions">
           <form method="post" action="/settings/art/run"><button class="btn btn-secondary" type="submit">Fetch now</button></form>
           <form method="post" action="/settings/art/refresh"><button class="btn btn-secondary" type="submit">Look at every game again</button></form>

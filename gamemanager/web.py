@@ -104,6 +104,23 @@ def check_value(cred: Credential, value: str) -> str | None:
     return None
 
 
+MANIFEST = {
+    "name": "GameManager",
+    "short_name": "GameManager",
+    "description": "Your game library, every store in one place",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#0a0e27",
+    "theme_color": "#0f1535",
+    "icons": [
+        {"src": "/static/app-icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "/static/app-icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+        {"src": "/static/app-icons/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+    ],
+}
+
+
 def create_app(config: Config | None = None, service: SyncService | None = None) -> FastAPI:
     cfg = config or load_config()
     if service is None:
@@ -459,6 +476,17 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         except (ImporterError, SteamGridDBError) as exc:
             return redirect(f"/game/{g.id}/art", str(exc), q=q)
         return redirect(f"/game/{g.id}/art", msg + " Pick them below.")
+
+    # The browser tab's icon, where browsers look for it, and the home-screen app's details
+    app_icons = HERE / "static" / "app-icons"
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(app_icons / "favicon.ico", media_type="image/x-icon")
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest():
+        return JSONResponse(MANIFEST, media_type="application/manifest+json")
 
     @app.get("/healthz")
     def healthz():

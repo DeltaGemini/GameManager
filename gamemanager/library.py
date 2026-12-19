@@ -15,6 +15,10 @@ from .importers.base import ImportedItem
 from .matching import duplicate_reason, levenshtein, loose_key, matches_query, strict_key
 
 MANUAL_PREFIX = "manual:"
+# Your own record of a game: (key, label). Not set is NULL in the database.
+PLAY_STATUSES = [("backlog", "Backlog"), ("playing", "Playing"), ("played", "Played"), ("dropped", "Dropped")]
+PLAY_STATUS_KEYS = frozenset(k for k, _ in PLAY_STATUSES)
+MAX_COLLECTION_NAME = 40
 # Sources whose import lists every picture an entry has (RetroManager reads its
 # media folders each sync), so a picture missing from an import has been removed.
 WHOLE_IMAGE_SOURCES = frozenset({"retro"})
@@ -39,7 +43,9 @@ class Game:
     description: str | None
     cover_url: str | None
     system: str | None
+    play_status: str | None = None
     entries: list[dict] = field(default_factory=list)
+    collections: set[int] = field(default_factory=set)
     pictures: dict[tuple[str, int], Picture] = field(default_factory=dict)
 
     def picture(self, kind: str, n: int = 0) -> Picture | None:
@@ -118,6 +124,7 @@ def _game_from_row(row: sqlite3.Row) -> Game:
         description=row["description"],
         cover_url=row["cover_url"],
         system=row["system"],
+        play_status=row["play_status"] if "play_status" in row.keys() else None,
     )
 
 
@@ -140,6 +147,9 @@ class Library:
         for game_id, pictures in load_pictures(self.db).items():
             if game_id in games:
                 games[game_id].pictures = pictures
+        for r in self.db.query("SELECT game_id, collection_id FROM game_collections"):
+            if r["game_id"] in games:
+                games[r["game_id"]].collections.add(r["collection_id"])
         return [g for g in games.values() if g.entries]
 
     def get(self, game_id: int) -> Game | None:
@@ -151,7 +161,59 @@ class Library:
             dict(e) for e in self.db.query("SELECT * FROM entries WHERE game_id = ? ORDER BY id", (game_id,))
         ]
         game.pictures = load_pictures(self.db, game_id).get(game_id, {})
+        game.collections = {
+            r["collection_id"]
+            for r in self.db.query("SELECT collection_id FROM game_collections WHERE game_id = ?", (game_id,))
+        }
         return game
+
+    # ------------------------------------------------- your lists and status
+    def set_play_status(self, game_id: int, status: str | None) -> None:
+        self.db.execute(
+            "UPDATE games SET play_status = ? WHERE id = ?",
+            (status if status in PLAY_STATUS_KEYS else None, game_id),
+        )
+
+    def collections(self) -> list[dict]:
+        """Every collection with how many games are on it, by name."""
+        rows = self.db.query(
+            "SELECT c.id, c.name, COUNT(gc.game_id) AS n FROM collections c "
+            "LEFT JOIN game_collections gc ON gc.collection_id = c.id "
+            "GROUP BY c.id ORDER BY c.name COLLATE NOCASE"
+        )
+        return [dict(r) for r in rows]
+
+    def collection(self, collection_id: int) -> dict | None:
+        row = self.db.one("SELECT id, name FROM collections WHERE id = ?", (collection_id,))
+        return dict(row) if row else None
+
+    def add_collection(self, name: str) -> int:
+        """Make a collection, or return the one with that name already. Raises ValueError."""
+        name = clean_name(name)
+        row = self.db.one("SELECT id FROM collections WHERE name = ?", (name,))
+        if row:
+            return row["id"]
+        return self.db.execute("INSERT INTO collections(name) VALUES (?)", (name,)).lastrowid
+
+    def rename_collection(self, collection_id: int, name: str) -> None:
+        name = clean_name(name)
+        clash = self.db.one("SELECT id FROM collections WHERE name = ? AND id != ?", (name, collection_id))
+        if clash:
+            raise ValueError(f"There is already a collection called {name}.")
+        self.db.execute("UPDATE collections SET name = ? WHERE id = ?", (name, collection_id))
+
+    def delete_collection(self, collection_id: int) -> None:
+        """The collection goes; its games stay in the library."""
+        self.db.execute("DELETE FROM collections WHERE id = ?", (collection_id,))
+
+    def set_collections(self, game_id: int, collection_ids: set[int]) -> None:
+        known = {r["id"] for r in self.db.query("SELECT id FROM collections")}
+        with self.db.tx() as c:
+            c.execute("DELETE FROM game_collections WHERE game_id = ?", (game_id,))
+            c.executemany(
+                "INSERT INTO game_collections(game_id, collection_id) VALUES (?, ?)",
+                [(game_id, cid) for cid in sorted(collection_ids & known)],
+            )
 
     def dlc_for(self, game_id: int) -> list[dict]:
         """Owned or wishlisted DLC from importers, plus DLC known from metadata."""
@@ -208,9 +270,17 @@ class Library:
         group: str = "all",
         sources: list[str] | None = None,
         sort: str = "title",
+        status: str = "",
+        collection: int | None = None,
     ) -> list[Game]:
         out = []
         for g in games:
+            if status == "none" and g.play_status:
+                continue
+            if status in PLAY_STATUS_KEYS and g.play_status != status:
+                continue
+            if collection is not None and collection not in g.collections:
+                continue
             if own == "owned" and not g.owned:
                 continue
             if own == "wish" and not g.wishlist_only:
@@ -305,6 +375,22 @@ class Library:
                 return False
             c.execute("UPDATE entries SET game_id = ? WHERE game_id = ?", (keep_id, drop_id))
             c.execute("UPDATE games SET parent_id = ? WHERE parent_id = ?", (keep_id, drop_id))
+            # Your own lists and status go with the game you keep.
+            c.execute(
+                "INSERT OR IGNORE INTO game_collections(game_id, collection_id) "
+                "SELECT ?, collection_id FROM game_collections WHERE game_id = ?",
+                (keep_id, drop_id),
+            )
+            c.execute(
+                "INSERT OR IGNORE INTO price_alerts(game_id, target, currency) "
+                "SELECT ?, target, currency FROM price_alerts WHERE game_id = ?",
+                (keep_id, drop_id),
+            )
+            c.execute(
+                "UPDATE games SET play_status = COALESCE(play_status, "
+                "(SELECT play_status FROM games WHERE id = ?)) WHERE id = ?",
+                (drop_id, keep_id),
+            )
             c.execute(
                 "INSERT OR IGNORE INTO known_dlc(game_id, name, kind) "
                 "SELECT ?, name, kind FROM known_dlc WHERE game_id = ?",
@@ -518,3 +604,12 @@ class Library:
             "SELECT id, title FROM games WHERE kind = 'game' AND metadata_at IS NULL ORDER BY id LIMIT ?",
             (limit,),
         )
+
+
+def clean_name(name: str) -> str:
+    name = " ".join((name or "").split())
+    if not name:
+        raise ValueError("Give the collection a name.")
+    if len(name) > MAX_COLLECTION_NAME:
+        raise ValueError(f"Keep the name to {MAX_COLLECTION_NAME} characters.")
+    return name

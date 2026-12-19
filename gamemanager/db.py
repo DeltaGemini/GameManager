@@ -113,6 +113,19 @@ CREATE TABLE IF NOT EXISTS price_alerts (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Your own lists ("Co-op", "Play next") and which games are on them.
+CREATE TABLE IF NOT EXISTS collections (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS game_collections (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    PRIMARY KEY (game_id, collection_id)
+);
+CREATE INDEX IF NOT EXISTS game_collections_col ON game_collections(collection_id);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error
@@ -133,6 +146,7 @@ MIGRATIONS = {
         "sgdb_id": "INTEGER",  # the SteamGridDB game it matched
         "sgdb_images": "TEXT",  # JSON {kind: url} from SteamGridDB, the last resort
         "sgdb_checked_at": "TEXT",  # when SteamGridDB was last asked
+        "play_status": "TEXT",  # backlog, playing, played, dropped; NULL = not set
     },
 }
 

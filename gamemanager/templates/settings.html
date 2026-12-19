@@ -9,6 +9,7 @@
     <nav aria-label="Settings sections" class="settings-nav">
       <a class="system-item{% if section == 'appearance' %} active{% endif %}" href="/settings?i=appearance"{% if section == 'appearance' %} aria-current="page"{% endif %}>{{ icon('appearance', 'sq-accent') }}<span class="system-name">Appearance</span><span class="tiny muted">Theme, TV size, columns</span></a>
       <a class="system-item{% if section == 'general' %} active{% endif %}" href="/settings?i=general"{% if section == 'general' %} aria-current="page"{% endif %}>{{ icon('general', 'sq-accent') }}<span class="system-name">General</span><span class="tiny muted">DLC, metadata, sync schedule</span></a>
+      <a class="system-item{% if section == 'collections' %} active{% endif %}" href="/settings?i=collections"{% if section == 'collections' %} aria-current="page"{% endif %}>{{ icon('collection', 'sq-accent') }}<span class="system-name">Collections</span><span class="tiny muted">Your own lists</span></a>
       <a class="system-item{% if section == 'notifications' %} active{% endif %}" href="/settings?i=notifications"{% if section == 'notifications' %} aria-current="page"{% endif %}>{{ icon('notify', 'sq-accent') }}<span class="system-name">Notifications</span><span class="tiny muted">ntfy alerts</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
       <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
@@ -62,6 +63,22 @@
         <div class="note"><span aria-hidden="true">🔒</span><span>Keys and addresses entered in Settings are kept in an owner-only file in the server's data volume; values in the server's env file still work and are used when nothing is entered here. Either way they are never shown here, never stored in the library database and never committed to the code repository.</span></div>
         <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
       </form>
+      {% elif section == 'collections' %}
+      <section class="panel detailcard" aria-labelledby="col-h">
+        <h2 class="panel-title" id="col-h">Collections</h2>
+        <p class="muted small">Your own lists, like “Co-op”, “Play next” or “With the kids”. Add a game to one from its page; pick a collection in the Library's sidebar to see only its games. A game can be on any number of them. Deleting a collection keeps its games.</p>
+        {% for c in collections %}
+        <form class="genrow" method="post" action="/collections/{{ c.id }}">
+          <label class="stack"><span class="sr-only">Name of {{ c.name }}</span><input name="name" value="{{ c.name }}" maxlength="40" required><span class="small muted"><a href="/?col={{ c.id }}&amp;own=all">{{ c.n }} game{{ 's' if c.n != 1 }}</a></span></label>
+          <span class="actions"><button class="btn btn-secondary btn-small" type="submit" name="action" value="rename">Rename</button><button class="btn btn-secondary btn-small" type="submit" name="action" value="delete">Delete</button></span>
+        </form>
+        {% else %}<p class="small muted">No collections yet.</p>{% endfor %}
+        <form class="genrow" method="post" action="/collections">
+          <label class="stack"><span class="strong">New collection</span><input name="name" maxlength="40" required placeholder="e.g. Play next"></label>
+          <button class="btn btn-primary btn-small" type="submit">Make it</button>
+        </form>
+        <p class="small muted">Each game also has a Playing status (Backlog, Playing, Played or Dropped), set on its page and filtered in the Library.</p>
+      </section>
       {% elif section == 'notifications' %}
       <section class="panel detailcard" aria-labelledby="notify-h">
         <h2 class="panel-title" id="notify-h">Notifications</h2>

@@ -94,9 +94,12 @@ class SteamImporter(Importer):
         if resp.status_code >= 400:
             raise ImporterError(f"Steam answered HTTP {resp.status_code} for {what}.")
         try:
-            return resp.json()
+            data = resp.json()
         except ValueError:
             raise ImporterError(f"Steam sent a response that is not JSON for {what}.") from None
+        if not isinstance(data, dict):
+            raise ImporterError(f"Steam sent an answer GameManager can't read for {what}.")
+        return data
 
     def account_id(self) -> str:
         raw = self.config.secret("STEAM_ACCOUNT_ID")

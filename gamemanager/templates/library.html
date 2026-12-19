@@ -6,7 +6,7 @@
 <div class="rm-subbar{% if g %} with-back{% endif %}">
   {% if g %}<a class="back-link btn btn-secondary btn-small" href="{{ close_href }}">‹ Library</a>{% endif %}
   <h1 class="sr-only">Your library</h1>
-  <span class="summary"><b>{{ summary.owned }}</b> games owned across <b>{{ summary.sources }}</b> sources · <b>{{ summary.wish }}</b> on wishlists · showing <b>{{ summary.shown }}</b></span>
+  <span class="summary"><b>{{ summary.owned }}</b> games owned across <b>{{ summary.sources }}</b> sources · <b>{{ summary.wish }}</b> on wishlists · showing <b>{{ summary.shown }}</b> · <a href="/stats">Stats</a></span>
   <span class="kbd-hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close</span>
 </div>
 {% endblock %}

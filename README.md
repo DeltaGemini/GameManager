@@ -55,6 +55,10 @@ to each store page and to the matching RetroManager entry, and answers
 - **Pick for me** (Library toolbar): "What should I play?" picks one game you
   own at random, narrowed by store, system, genre, playing status (finished and
   dropped games are left out unless asked) and collection.
+- **Stats** (link in the Library's top bar): games owned, the share owned on
+  more than one store and the extra copies, and counts by store, system,
+  release decade and year, playing status and collection; each chart is also a
+  plain table for screen readers.
 - **Notifications** through [ntfy](https://ntfy.sh): an alert when a sync fails,
   a store login expires or a key is rejected (and when it works again), and
   when a wishlist game drops below your price. See below.

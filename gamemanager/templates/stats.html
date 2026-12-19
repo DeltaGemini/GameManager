@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import src_icon with context %}
+{% block title %}Stats · GameManager{% endblock %}
+{% macro bars(rows, label, unit='games', icons=False) -%}
+<table class="stat-bars">
+  <caption class="sr-only">{{ label }}</caption>
+  <thead class="sr-only"><tr><th scope="col">{{ label }}</th><th scope="col">Share</th><th scope="col">Games</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <th scope="row">{% if icons %}{{ src_icon(r.key) }} {% endif %}{{ r.label }}</th>
+    <td class="stat-bar-cell"><svg class="stat-bar" aria-hidden="true" focusable="false"><rect width="{{ r.bar }}%" height="100%" rx="4"><title>{{ r.label }}: {{ r.n }} {{ unit }} ({{ r.pct }}%)</title></rect></svg></td>
+    <td class="stat-num">{{ r.n }} <span class="muted">{{ r.pct }}%</span></td>
+  </tr>
+  {% else %}
+  <tr><td class="muted small" colspan="3">Nothing yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
+{% block content %}
+<section aria-labelledby="page-h" class="page">
+  <div class="page-title"><h1 id="page-h">Library stats</h1><a class="btn btn-secondary btn-small" href="/">‹ Library</a></div>
+  <p class="page-intro">Games you own (not DLC) unless it says otherwise. A game owned on two stores counts once in the totals and once for each store.</p>
+  <div class="stat-tiles">
+    <div class="panel stat-tile"><span class="stat-big">{{ s.owned }}</span><span class="small muted">games owned</span></div>
+    <div class="panel stat-tile"><span class="stat-big">{{ s.multi_pct }}%</span><span class="small muted">owned on 2+ stores ({{ s.multi }} games, {{ s.extra }} extra copies)</span></div>
+    <div class="panel stat-tile"><span class="stat-big">{{ s.wishlist }}</span><span class="small muted">on wishlists</span></div>
+    <div class="panel stat-tile"><span class="stat-big">{{ s.dlc }}</span><span class="small muted">DLC and expansions owned</span></div>
+    <a class="panel stat-tile" href="/duplicates"><span class="stat-big">{{ s.pending_pairs }}</span><span class="small muted">possible duplicates to review</span></a>
+  </div>
+  <div class="stat-grid">
+    <section class="panel" aria-labelledby="st-store"><h2 class="panel-title" id="st-store">By store</h2>{{ bars(s.stores, 'Store', icons=True) }}</section>
+    <section class="panel" aria-labelledby="st-sys"><h2 class="panel-title" id="st-sys">By system</h2>{{ bars(s.systems, 'System') }}</section>
+    <section class="panel" aria-labelledby="st-dec"><h2 class="panel-title" id="st-dec">By release decade</h2>{{ bars(s.decades, 'Decade') }}
+      {% if s.years %}<h3 class="small">Latest release years</h3>{{ bars(s.years, 'Year') }}{% endif %}
+      <p class="tiny muted">{{ s.known_year }} of {{ s.owned }} games have a release year; Art and details fills in more.</p></section>
+    <section class="panel" aria-labelledby="st-play"><h2 class="panel-title" id="st-play">Playing</h2>{{ bars(s.status, 'Playing status') }}
+      {% if cols %}<h3 class="small">Collections</h3>
+      <ul class="plain-list">{% for c in cols %}<li class="genrow"><a href="/?col={{ c.id }}&amp;own=all">{{ c.name }}</a><span class="muted small">{{ c.n }} game{{ 's' if c.n != 1 }}</span></li>{% endfor %}</ul>{% endif %}</section>
+    <section class="panel" aria-labelledby="st-dup"><h2 class="panel-title" id="st-dup">Owned more than once</h2>
+      {% if s.most_copies %}<ul class="plain-list">{% for g in s.most_copies %}<li class="genrow"><a href="/game/{{ g.id }}">{{ g.title }}</a><span class="muted small">{{ g.owned_sources|length }} copies: {% for x in g.owned_sources %}{{ src(x).label }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ul>
+      {% else %}<p class="small muted">No game is owned on more than one store.</p>{% endif %}</section>
+    <section class="panel" aria-labelledby="st-wish"><h2 class="panel-title" id="st-wish">Wishlists by store</h2>{{ bars(s.wish_stores, 'Store', icons=True) }}</section>
+  </div>
+</section>
+{% endblock %}

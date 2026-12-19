@@ -14,12 +14,13 @@ from .art.service import ArtService
 from .art.store import ArtStore
 from .config import Config
 from .db import Database
-from .importers import IMPORTERS, extra_defaults
+from .importers import IMPORTERS, extra_defaults, source_info
 from .importers.base import Importer, ImporterError, ImportOptions
 from .library import Library
 from .metadata.igdb import IGDBClient
+from .notify import KINDS_SETTING, LINK_KEY, Notifier
 from .prices.service import PRICES_KEY, PriceService
-from .settings_store import Settings
+from .settings_store import Settings, schedule_zone
 
 log = logging.getLogger("gamemanager.sync")
 # httpx logs every request address at INFO. Some sign-in calls carry a one-time
@@ -65,6 +66,9 @@ class SyncService:
         self._art_idle.set()
         self.prices = PriceService(db, self.settings, config, self._client_factory)
         self.prices.should_stop = self._stop.is_set
+        self.notifier = Notifier(
+            config, self._client_factory, choices=lambda: self.settings.get(KINDS_SETTING)
+        )
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
@@ -111,6 +115,7 @@ class SyncService:
             if key in self._running:
                 return False, "Already syncing."
             self._running.add(key)
+        before = self.state(key)["status"]
         try:
             imp = self.importer(key)
             items = imp.fetch(
@@ -127,17 +132,63 @@ class SyncService:
             for warning in getattr(imp, "warnings", []):
                 msg += f" {warning}"
             self._record(key, "ok", msg, count=len(items), synced=True)
+            self.alert_change(key, before, "ok", msg)
             return True, msg
         except ImporterError as exc:
-            self._record(key, "auth_error" if exc.auth else "error", str(exc))
+            status = "auth_error" if exc.auth else "error"
+            self._record(key, status, str(exc))
+            self.alert_change(key, before, status, str(exc))
             return False, str(exc)
         except Exception as exc:  # keep the scheduler alive; never log secrets
             log.exception("Importer %s failed", key)
             msg = unexpected(exc)
             self._record(key, "error", msg)
+            self.alert_change(key, before, "error", msg)
             return False, msg
         finally:
             self._running.discard(key)
+
+    # ---------------------------------------------------------------- alerts
+    def alert_change(self, key: str, before: str, after: str, message: str) -> None:
+        """Tell the owner through ntfy when an integration starts failing, or works
+        again. Only on a change, so an hourly schedule doesn't repeat the alert."""
+        if before == after:
+            return
+        label = "IGDB" if key == META_KEY else source_info(key)["label"]
+        where = f"/settings?i={key}"
+        if after == "auth_error":
+            self.notifier.send(
+                f"{label}: sign in again",
+                f"{message}\nOpen GameManager › Settings › {label} to fix it.",
+                kind="login",
+                priority="high",
+                tags=["key"],
+                click=self.link(where),
+            )
+        elif after == "error":
+            self.notifier.send(
+                f"{label} sync failed",
+                f"{message}\nGameManager tries again at the next scheduled sync.",
+                kind="sync",
+                priority="default",
+                tags=["warning"],
+                click=self.link("/sync"),
+            )
+        elif after == "ok" and before in ("error", "auth_error"):
+            self.notifier.send(
+                f"{label} works again",
+                message,
+                kind="login" if before == "auth_error" else "sync",
+                priority="low",
+                tags=["white_check_mark"],
+                click=self.link("/sync"),
+            )
+
+    def link(self, path: str) -> str | None:
+        """A link back to a GameManager page, when its address is set in Settings."""
+
+        base = self.config.secret(LINK_KEY).rstrip("/")
+        return base + path if base.startswith(("http://", "https://")) else None
 
     def test(self, key: str) -> tuple[bool, str]:
         try:
@@ -256,18 +307,64 @@ class SyncService:
                 time.sleep(0.3)  # IGDB allows 4 requests a second
             self._record(META_KEY, "ok", f"Fetched details for {done} games.", synced=True)
         except ImporterError as exc:
-            self._record(META_KEY, "auth_error" if exc.auth else "error", str(exc))
+            before = self.state(META_KEY)["status"]
+            status = "auth_error" if exc.auth else "error"
+            self._record(META_KEY, status, str(exc))
+            self.alert_change(META_KEY, before, status, str(exc))
         return done
 
     # -------------------------------------------------------------- schedule
-    def due(self) -> bool:
+    def due(self, now: datetime | None = None) -> bool:
         hours = int(self.settings.get("sync_hours") or 0)
         if hours <= 0:
             return False
+        now = now or datetime.now(UTC)
         last = self.settings.get("last_auto_sync")
         if not last:
             return True
-        return datetime.now(UTC) - datetime.fromisoformat(last) >= timedelta(hours=hours)
+        last_at = datetime.fromisoformat(last)
+        if hours == 24:
+            return last_at < self.last_slot(now)
+        return now - last_at >= timedelta(hours=hours)
+
+    def last_slot(self, now: datetime) -> datetime:
+        """The latest time the nightly sync was due, at or before now, in UTC."""
+        tz = schedule_zone(self.settings)
+        hh, mm = (int(x) for x in str(self.settings.get("sync_time")).split(":"))
+        local = now.astimezone(tz)
+        slot = local.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if slot > local:
+            slot = (local - timedelta(days=1)).replace(hour=hh, minute=mm, second=0, microsecond=0)
+        return slot.astimezone(UTC)
+
+    def next_sync(self, now: datetime | None = None) -> datetime | None:
+        """When the schedule runs next (UTC), or None when it is off."""
+        hours = int(self.settings.get("sync_hours") or 0)
+        if hours <= 0:
+            return None
+        now = now or datetime.now(UTC)
+        if self.due(now):
+            return now
+        if hours == 24:
+            return self.last_slot(now + timedelta(days=1, minutes=1))
+        return datetime.fromisoformat(self.settings.get("last_auto_sync")) + timedelta(hours=hours)
+
+    def scheduled_sync(self) -> None:
+        """The automatic sync: every integration, then a summary if asked for."""
+        self.settings.set("last_auto_sync", datetime.now(UTC).isoformat())
+        results = self.sync_all()
+        if results:
+            failed = [k for k, (ok, _m) in results.items() if not ok]
+            lines = [f"{source_info(k)['label']}: {m}" for k, (_ok, m) in results.items()]
+            title = "Sync finished" if not failed else f"Sync finished, {len(failed)} failed"
+            self.notifier.send(
+                title,
+                "\n".join(lines)[:3500],
+                kind="synced",
+                priority="low",
+                tags=["arrows_counterclockwise"],
+                click=self.link("/sync"),
+            )
 
     def start(self) -> None:
         if self._thread is not None:
@@ -291,8 +388,7 @@ class SyncService:
         while not self._stop.is_set():
             try:
                 if self.due():
-                    self.settings.set("last_auto_sync", datetime.now(UTC).isoformat())
-                    self.sync_all()
+                    self.scheduled_sync()
             except Exception:
                 log.exception("Scheduled sync failed")
             self._stop.wait(60)

@@ -5,3 +5,4 @@ httpx==0.29.0
 python-multipart==0.0.37
 pillow==13.0.0
 cryptography==51.0.1
+tzdata==2026.6

@@ -164,12 +164,14 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .actions form { margin: 0; }
 
 /* Fields */
-.filter-input, select, .field input, .field select {
+.filter-input, select, .field input, .field select, .genrow input {
     padding: 8px 12px; border-radius: 4px; border: 1px solid var(--border-color);
     background-color: var(--bg-tertiary); color: var(--text-primary); font-size: 1rem; outline: none;
     transition: border-color 0.2s ease; min-height: 38px;
 }
-.filter-input:focus, select:focus, .field input:focus { border-color: var(--accent-pink); }
+.filter-input:focus, select:focus, .field input:focus, .genrow input:focus { border-color: var(--accent-pink); }
+.genrow input[type="time"] { color-scheme: light dark; }
+.genrow input[list] { max-width: 16rem; }
 ::placeholder { color: var(--text-secondary); opacity: 1; }
 
 /* Chips (RetroManager's status chips), for filters */

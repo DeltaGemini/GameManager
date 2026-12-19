@@ -209,13 +209,33 @@ class SteamImporter(Importer):
                 )
             except ImporterError:
                 continue  # nice to have; names fall back to "Steam app N"
-            for item in data.get("response", {}).get("store_items", []):
-                if not isinstance(item, dict):
-                    continue
-                appid = str(item.get("appid") or (item.get("id") or {}).get("appid", ""))
-                if appid:
+            response = data.get("response")
+            items = response.get("store_items") if isinstance(response, dict) else None
+            for item in items if isinstance(items, list) else []:
+                appid = store_item_appid(item)
+                # Apps Steam no longer lists come back with success != 1, appid 0 and no details.
+                if appid and item.get("success", 1) == 1:
                     out[appid] = item
         return out
+
+
+def store_item_appid(item) -> str | None:
+    """The app id of one GetItems store item. Steam gives ``appid``, and ``id``
+    as a plain number (older answers had ``{"appid": n}`` there); an app Steam
+    doesn't know any more has ``appid`` 0."""
+    if not isinstance(item, dict):
+        return None
+    for value in (item.get("appid"), item.get("id")):
+        if isinstance(value, dict):
+            value = value.get("appid")
+        if (
+            isinstance(value, int | str)
+            and not isinstance(value, bool)
+            and str(value).isdigit()
+            and int(value)
+        ):
+            return str(int(value))
+    return None
 
 
 def _minutes(value) -> int | None:

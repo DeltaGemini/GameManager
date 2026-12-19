@@ -45,3 +45,40 @@
     apply(current());
     window.GMTheme = { THEMES, STORE, current, set };
 })();
+
+// Screen size: "tv" draws everything much larger, with more room around it,
+// for reading from the sofa with a remote. "auto" turns it on in a TV's own
+// browser (smart TVs, streaming sticks and TV consoles name themselves in
+// their user agent); "desktop" never does. Remembered in this browser as
+// gamemanager.screen, and shown as data-screen="tv" on <html>.
+(function () {
+    const SCREENS = [
+        { key: 'auto', label: 'Automatic', hint: 'Large on a TV\'s own browser' },
+        { key: 'desktop', label: 'Computer or phone', hint: 'Normal size' },
+        { key: 'tv', label: 'TV', hint: 'Large text for the sofa' },
+    ];
+    const STORE = 'gamemanager.screen';
+    const TV_AGENT = /\b(smart-?tv|smarttv|googletv|android ?tv|aft[a-z]{1,3}\b|crkey|tizen|web0s|webos|netcast|hbbtv|bravia|vidaa|roku|playstation|xbox|appletv|tvos)/i;
+
+    const looksLikeTv = () => TV_AGENT.test(navigator.userAgent || '');
+    const current = () => {
+        let key = 'auto';
+        try { key = localStorage.getItem(STORE) || 'auto'; } catch (e) {}
+        return SCREENS.find(s => s.key === key) || SCREENS[0];
+    };
+    const apply = (screen) => {
+        const tv = screen.key === 'tv' || (screen.key === 'auto' && looksLikeTv());
+        if (tv) document.documentElement.dataset.screen = 'tv';
+        else delete document.documentElement.dataset.screen;
+    };
+    const set = (key) => {
+        const screen = SCREENS.find(s => s.key === key) || SCREENS[0];
+        try { localStorage.setItem(STORE, screen.key); } catch (e) {}
+        apply(screen);
+        window.dispatchEvent(new Event('gamemanager:screen'));
+        return screen;
+    };
+
+    apply(current());
+    window.GMScreen = { SCREENS, STORE, current, set, looksLikeTv };
+})();

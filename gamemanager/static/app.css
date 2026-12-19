@@ -15,7 +15,18 @@ body {
 button, input, select, textarea { font: inherit; font-family: var(--ui-font); }
 a { color: var(--accent-pink); }
 h1, h2, h3 { margin: 0; }
-:focus-visible { outline: 2px solid var(--accent-pink); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus-ring, var(--accent-pink)); outline-offset: 2px; }
+/* Rows and tabs that sit in a scrolling strip draw the ring inside themselves,
+   where the strip can't cut it off */
+:is(.rm-nav a, .system-item, .game-item, .view-switch a, .rm-menu button, .price-row, .side, a.hit, .rm-set-themes button):focus-visible { outline-offset: -3px; }
+/* Fields show the ring too, not just a change of border colour */
+.view-switch a[aria-current="true"]:focus-visible { outline-color: var(--on-accent, #fff); }
+/* A focused row is never left under a column's sticky heading, nor its ring cut off at the bottom */
+.sidebar { scroll-padding: 12rem 0 1rem; }
+.game-list { scroll-padding: 10rem 0 1rem; }
+.detail-panel { scroll-padding: 1rem 0; }
+html { scroll-padding-top: calc(var(--rm-header-h) + 1rem); }
+:is(input, select, textarea, .filter-input):focus-visible { outline: 3px solid var(--focus-ring, var(--accent-pink)); outline-offset: 1px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip-link { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 8px 12px; border-radius: 4px; background: var(--accent-pink); color: #fff; }
 .skip-link:focus { top: 8px; }
@@ -118,10 +129,12 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
     .rm-subbar .kbd-hint { display: none; }
 }
 @media (max-width: 640px) {
-    .rm-header { gap: 6px; padding: 0 8px; }
-    .rm-nav a { padding: 0 7px; }
+    .rm-header { gap: 4px; padding: 0 6px; }
+    /* Icon-only tabs and buttons: each at least 44px across, whatever the pointer */
+    .rm-nav a { padding: 0 6px; min-width: 44px; justify-content: center; }
     .rm-nav a .rm-label { display: none; }
-    .rm-actions { gap: 5px; }
+    .rm-actions { gap: 4px; }
+    .rm-btn, .rm-status { min-width: 44px; min-height: 44px; justify-content: center; }
 }
 @media (max-width: 380px) { .rm-brand { display: none; } }
 /* Touch screens: controls at least 44px across */
@@ -165,11 +178,15 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
     white-space: nowrap; text-decoration: none; border: 1px solid var(--border-color); background: var(--bg-tertiary);
     color: var(--text-secondary); transition: color 0.2s ease, border-color 0.2s ease;
 }
-.gd-chip:hover { color: var(--text-primary); }
-.gd-chip.on { border-color: var(--accent-pink); background: var(--bg-hover); color: var(--text-primary); }
+.gd-chip:hover { color: var(--text-primary); border-color: var(--accent-pink); }
+/* The chosen filter: filled with the accent and ticked, so it reads at a glance in every theme */
+.gd-chip.on { border-color: var(--accent-pink); background: var(--accent-pink); color: var(--on-accent, #fff); font-weight: 700; }
+.gd-chip.on { gap: 4px; padding-left: 8px; }
+.gd-chip.on::before { content: '✓'; font-weight: 700; }
+.gd-chip.on:hover { color: var(--on-accent, #fff); }
 .chiprow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .chiprow + .chiprow { margin-top: 6px; }
-.rowlabel { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary); min-width: 3.8rem; }
+.rowlabel { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary); min-width: 3.4rem; }
 
 /* Store badges and source colours */
 .src-steam { --c: #66a3d9; } .src-epic { --c: #a9afba; } .src-gog { --c: #b57edc; } .src-ubi { --c: #5aa7ff; } .src-ea { --c: #ff7a66; }
@@ -206,6 +223,11 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 }
 .app-container.covers { grid-template-columns: 300px minmax(0, 1fr); }
 .app-container.covers.has-detail { grid-template-columns: 300px minmax(0, 1fr) minmax(420px, 0.8fr); }
+/* Nothing chosen: no empty third column. The games take its room, as two
+   columns of rows once there's space for them. */
+.app-container:not(.has-detail) { grid-template-columns: 300px minmax(0, 1fr); }
+.app-container:not(.has-detail) .detail-panel { display: none; }
+.app-container:not(.has-detail) .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); }
 .sidebar, .game-list, .detail-panel { background-color: var(--bg-secondary); overflow-y: auto; min-width: 0; padding: 0 20px 20px; }
 .sidebar-header, .game-list-header {
     position: sticky; top: 0; z-index: 10; background-color: var(--bg-secondary); margin-bottom: 15px; padding-top: 20px;
@@ -251,7 +273,8 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .view-switch { display: inline-flex; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; }
 .view-switch a { padding: 5px 10px; font-size: 0.86rem; text-decoration: none; color: var(--text-secondary); background: var(--bg-tertiary); }
 .view-switch a + a { border-left: 1px solid var(--border-color); }
-.view-switch a[aria-current="true"] { background: var(--accent-pink); color: #fff; }
+.view-switch a:hover { color: var(--text-primary); }
+.view-switch a[aria-current="true"] { background: var(--accent-pink); color: var(--on-accent, #fff); font-weight: 700; }
 .games { display: flex; flex-direction: column; gap: 8px; }
 .game-item {
     position: relative; overflow: hidden; display: flex; align-items: center; min-height: 72px; text-decoration: none; color: var(--text-primary);
@@ -362,7 +385,8 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .gd-note { color: var(--text-secondary); font-size: 0.86rem; }
 
 /* ------------------------------------------------------ the other pages */
-.page { padding: 20px; max-width: 1400px; }
+/* The other pages sit in the middle of a wide screen, not against its left edge */
+.page { padding: 20px; max-width: 1400px; margin: 0 auto; }
 .page.narrow { max-width: 900px; }
 .page-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; }
 .page-title h1 { color: var(--accent-pink); font-size: 1.43rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
@@ -373,7 +397,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .empty { padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 6px; margin: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .show-more { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0 8px; }
 .empty p { margin: 0; }
-.foot { padding: 16px 20px 28px; font-size: 0.86rem; color: var(--text-secondary); }
+.foot { text-align: center; padding: 16px 20px 28px; font-size: 0.86rem; color: var(--text-secondary); }
 
 /* Do I own it? */
 .bigsearch { width: 100%; font-size: 1.43rem; padding: 14px 16px; margin: 4px 0 16px; border-width: 2px; border-color: var(--accent-pink); }
@@ -460,7 +484,7 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 /* ---------------------------------------------------------- narrower */
 /* Mid-size: sources and games; the chosen game takes the games' place */
 @media (max-width: 1199px) {
-    .app-container, .app-container.covers, .app-container.covers.has-detail { grid-template-columns: 260px minmax(0, 1fr); }
+    .app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail) { grid-template-columns: 260px minmax(0, 1fr); }
     .app-container.has-detail .game-list { display: none; }
     .app-container:not(.has-detail) .detail-panel { display: none; }
     .rm-subbar .back-link { display: inline-flex; }
@@ -468,7 +492,7 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 /* Phones: one column at a time, the page scrolls; sources scroll sideways */
 @media (max-width: 760px) {
     .shell-library { height: auto; }
-    .app-container, .app-container.covers, .app-container.covers.has-detail { display: block; background: none; }
+    .app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail) { display: block; background: none; }
     .sidebar, .game-list, .detail-panel { overflow: visible; padding: 0 12px 12px; }
     .app-container.has-detail .sidebar { display: none; }
     .sidebar-header, .game-list-header { position: static; padding-top: 12px; margin-bottom: 10px; }
@@ -479,6 +503,7 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
     .system-tile { flex-basis: 48px; }
     .system-tile .lbl { display: none; }
     .game-list-header { position: sticky; top: var(--rm-header-h); }
+    html:has(.shell-library) { scroll-padding-top: calc(var(--rm-header-h) + 12rem); }
     .cover-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
     .settings { grid-template-columns: 1fr; }
     /* One step at a time, like the Library: the list of sections, then the chosen one */
@@ -493,14 +518,71 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
     .gd-actions .gd-btn { flex: 1; justify-content: center; }
 }
 /* A TV: everything bigger, for reading from the sofa */
-@media (min-width: 1800px) { html { font-size: 17px; } :root { --rm-header-h: 64px; } .app-container { grid-template-columns: 380px minmax(420px, 1fr) minmax(560px, 1.15fr); } .app-container.covers { grid-template-columns: 380px minmax(0, 1fr); } .app-container.covers.has-detail { grid-template-columns: 380px minmax(0, 1fr) minmax(560px, 0.8fr); } .cover-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
+@media (min-width: 1800px) { html { font-size: 17px; } :root { --rm-header-h: 64px; } .app-container { grid-template-columns: 380px minmax(420px, 1fr) minmax(560px, 1.15fr); } .app-container.covers, .app-container:not(.has-detail) { grid-template-columns: 380px minmax(0, 1fr); } .app-container.covers.has-detail { grid-template-columns: 380px minmax(0, 1fr) minmax(560px, 0.8fr); } .cover-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
 @media (min-width: 2600px) { html { font-size: 22px; } :root { --rm-header-h: 80px; } }
+
+/* TV mode (Settings > Appearance > Screen size, or a TV's own browser; static/theme.js
+   sets data-screen="tv"): read from across the room with a remote. Text about
+   1.7 times the desktop size whatever the TV's resolution, everything measured
+   in rem so it grows with it, bigger rows and gaps, a thicker focus ring and
+   a lit row under it, since the remote's arrows move the focus. */
+/* (1.25vw is 24px on a 1920 wide screen: the same size on the panel whatever width the TV's browser reports) */
+html[data-screen="tv"] { font-size: max(15px, 1.25vw); --rm-header-h: 4.2rem; }
+html[data-screen="tv"] :focus-visible { outline-width: 0.25rem; }
+html[data-screen="tv"] :is(.game-item, .system-item, .side, a.hit, .price-row):focus-visible { background-color: var(--bg-hover); outline-offset: -0.25rem; }
+html[data-screen="tv"] .cover-tile:focus-visible { outline: none; transform: translateY(-0.3rem); }
+html[data-screen="tv"] .cover-tile:focus-visible .cov { box-shadow: 0 0 0 0.25rem var(--focus-ring, var(--accent-pink)); }
+html[data-screen="tv"] .rm-header { gap: 1rem; padding: 0 1.4rem; }
+html[data-screen="tv"] .rm-brand svg { width: 1.8rem; height: 1.8rem; }
+html[data-screen="tv"] .rm-nav a { padding: 0 1rem; gap: 0.5rem; }
+html[data-screen="tv"] :is(.rm-btn, .rm-status) { padding: 0.45rem 0.8rem; gap: 0.5rem; }
+html[data-screen="tv"] .rm-dot { width: 0.6rem; height: 0.6rem; }
+html[data-screen="tv"] .rm-menu { width: 22rem; }
+html[data-screen="tv"] .rm-subbar { padding: 0.6rem 1.4rem; }
+html[data-screen="tv"] .rm-subbar .kbd-hint { display: none; }
+@media (min-width: 1200px) {
+    html[data-screen="tv"] .app-container { grid-template-columns: 20rem minmax(0, 1fr) minmax(0, 1.15fr); }
+    html[data-screen="tv"] :is(.app-container.covers, .app-container:not(.has-detail)) { grid-template-columns: 20rem minmax(0, 1fr); }
+    html[data-screen="tv"] .app-container.covers.has-detail { grid-template-columns: 20rem minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 1199px) and (min-width: 761px) {
+    html[data-screen="tv"] :is(.app-container, .app-container.covers, .app-container.covers.has-detail, .app-container:not(.has-detail)) { grid-template-columns: 18rem minmax(0, 1fr); }
+}
+html[data-screen="tv"] :is(.sidebar, .game-list, .detail-panel) { padding: 0 1.4rem 1.4rem; }
+html[data-screen="tv"] :is(.sidebar-header, .game-list-header) { padding-top: 1.4rem; margin-bottom: 1rem; }
+html[data-screen="tv"] :is(.system-list, .games) { gap: 0.6rem; }
+html[data-screen="tv"] .system-item { min-height: 4.4rem; gap: 0.9rem; }
+html[data-screen="tv"] .system-tile { flex-basis: 4.4rem; }
+html[data-screen="tv"] .system-text { padding: 0.5rem 0.9rem 0.5rem 0; }
+html[data-screen="tv"] .game-item { min-height: 5.2rem; }
+html[data-screen="tv"] .game-card-content { gap: 0.9rem; padding: 0.5rem 0.9rem 0.5rem 0.6rem; }
+html[data-screen="tv"] .game-thumb { flex-basis: 3rem; height: 4rem; }
+html[data-screen="tv"] .cover-grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.2rem 0.9rem; }
+html[data-screen="tv"] .gd-hero { max-height: 22rem; }
+html[data-screen="tv"] .gd-art .cov { max-width: 16rem; }
+html[data-screen="tv"] :is(.btn, .gd-btn) { padding: 0.6rem 1.1rem; }
+html[data-screen="tv"] .btn-small { padding: 0.45rem 0.9rem; }
+html[data-screen="tv"] :is(.filter-input, select, .field input, .field select) { padding: 0.5rem 0.8rem; min-height: 2.6rem; }
+html[data-screen="tv"] .gd-chip { padding: 0.3rem 0.8rem; }
+/* Filter labels above their chips, so the chips get the column's full width */
+html[data-screen="tv"] .sidebar-filters .rowlabel { flex-basis: 100%; }
+html[data-screen="tv"] .app-container:not(.has-detail) .games { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); }
+html[data-screen="tv"] .page { padding: 1.4rem; max-width: 80rem; }
+html[data-screen="tv"] .page.narrow { max-width: 56rem; }
+html[data-screen="tv"] .panel { padding: 1.1rem; }
+html[data-screen="tv"] .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+@media (min-width: 761px) { html[data-screen="tv"] .settings { grid-template-columns: 20rem minmax(0, 1fr); } }
+html[data-screen="tv"] .rm-set-themes { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+html[data-screen="tv"] .rm-swatch { width: 3rem; height: 1.4rem; }
+html[data-screen="tv"] .hit-icon { width: 3rem; height: 3rem; }
+html[data-screen="tv"] .switch { width: 3.2rem; height: 1.75rem; }
+html[data-screen="tv"] .switch::after { width: 1.3rem; height: 1.3rem; top: 0.22rem; left: 0.22rem; }
+html[data-screen="tv"] .switch:checked::after { left: 1.67rem; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
     .cover-tile:hover { transform: none; }
 }
-.app-container.covers:not(.has-detail) .detail-panel { display: none; }
 .sq-accent { --c: var(--accent-pink); }
 .form-narrow { max-width: 640px; }
 
@@ -536,5 +618,17 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 .price-sub { margin: 4px 0 0; }
 .price-links a { white-space: nowrap; }
 .badge.price { border-color: var(--success); color: var(--success); }
-.inline-form { display: inline-flex; margin: 0 8px; }
 .prices p { margin: 0; }
+
+/* Touch screens, the rest: filters, the view switch, small buttons, fields and
+   links in rows at least 44px tall (after the rules they enlarge) */
+@media (pointer: coarse) {
+    :is(.gd-chip, .view-switch a, .btn, .gd-btn, .filter-input, select, .field input, .linkbtn, .price-row) { min-height: 44px; }
+    .rm-brand { min-width: 44px; min-height: 44px; justify-content: center; }
+    .gd-row a:not(.gd-btn):not(.btn) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    .gd-chip, .view-switch a { display: inline-flex; align-items: center; padding-left: 11px; padding-right: 11px; }
+    .chiprow { gap: 6px; }
+    .linkbtn { display: inline-flex; align-items: center; }
+    .gd-section > summary { min-height: 44px; align-items: center; padding: 6px 0; }
+    .btn { min-width: 44px; }
+}

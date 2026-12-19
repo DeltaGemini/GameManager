@@ -7,7 +7,6 @@
   {% if g %}<a class="back-link btn btn-secondary btn-small" href="{{ close_href }}">‹ Library</a>{% endif %}
   <h1 class="sr-only">Your library</h1>
   <span class="summary"><b>{{ summary.owned }}</b> games owned across <b>{{ summary.sources }}</b> sources · <b>{{ summary.wish }}</b> on wishlists · showing <b>{{ summary.shown }}</b></span>
-  {% if own != 'owned' and summary.wish %}<form method="post" action="/prices/wishlist" class="inline-form"><input type="hidden" name="back" value="/?own=wish"><button class="btn btn-secondary btn-small" type="submit"{% if prices_running %} disabled{% endif %}>{% if prices_running %}Checking prices…{% else %}Check wishlist prices{% endif %}</button></form>{% endif %}
   <span class="kbd-hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close</span>
 </div>
 {% endblock %}
@@ -51,6 +50,7 @@
           <a href="{{ list_href }}"{% if view != 'covers' %} aria-current="true"{% endif %}>☰ List</a><a href="{{ covers_href }}"{% if view == 'covers' %} aria-current="true"{% endif %}>▦ Covers</a>
         </span>
       </div>
+      {% if own != 'owned' and summary.wish %}<form id="wish-prices" method="post" action="/prices/wishlist" hidden><input type="hidden" name="back" value="/?own=wish"></form>{% endif %}
       <form class="game-list-toolbar" method="get" action="/" role="search">
         <input type="hidden" name="own" value="{{ own }}">
         <input type="hidden" name="group" value="{{ group }}">
@@ -68,6 +68,7 @@
           </select>
         </label>
         <button class="btn btn-secondary btn-small" type="submit">Search</button>
+        {% if own != 'owned' and summary.wish %}<button class="btn btn-secondary btn-small wish-prices" type="submit" form="wish-prices"{% if prices_running %} disabled{% endif %}>{% if prices_running %}Checking prices…{% else %}Check wishlist prices{% endif %}</button>{% endif %}
       </form>
     </div>
 

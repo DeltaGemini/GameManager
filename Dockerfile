@@ -1,5 +1,10 @@
 FROM python:3.13-slim
 
+# Pick up Debian security fixes released after the base image was built.
+RUN apt-get update \
+    && apt-get -y upgrade \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -11,7 +16,11 @@ RUN pip install -r requirements.txt
 
 COPY pyproject.toml README.md ./
 COPY gamemanager ./gamemanager
+# pip and setuptools are only needed to install; they are removed afterwards so
+# their vendored copies (urllib3, msgpack and others) don't ship in the image.
 RUN pip install --no-deps . \
+    && rm -rf build gamemanager.egg-info \
+    && pip uninstall -y setuptools wheel pip \
     && useradd --system --uid 10001 --home /app gamemanager \
     && mkdir -p /data && chown gamemanager /data
 

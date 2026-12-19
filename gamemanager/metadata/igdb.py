@@ -7,6 +7,7 @@ entered in Settings (or the server env file), and the "Metadata" toggle switched
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -47,11 +48,23 @@ class Metadata:
 
 
 class IGDBClient:
-    def __init__(self, config: Config, client: httpx.Client | None = None):
+    def __init__(self, config: Config, client: httpx.Client | Callable[[], httpx.Client] | None = None):
         self.config = config
-        self.client = client or httpx.Client(timeout=30.0)
+        # Made only when needed (see importers.base.Importer.client)
+        self._http = client if isinstance(client, httpx.Client) else None
+        self._make_http = client if callable(client) and self._http is None else None
         self._token: str | None = None
         self._token_expires = 0.0
+
+    @property
+    def client(self) -> httpx.Client:
+        if self._http is None:
+            self._http = (self._make_http or (lambda: httpx.Client(timeout=30.0)))()
+        return self._http
+
+    @client.setter
+    def client(self, value: httpx.Client) -> None:
+        self._http = value
 
     def is_configured(self) -> bool:
         return all(self.config.has(c.env) for c in CREDENTIALS)

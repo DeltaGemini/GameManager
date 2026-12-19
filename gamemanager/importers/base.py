@@ -10,6 +10,7 @@ and register it in ``gamemanager/importers/__init__.py``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -95,9 +96,24 @@ class Importer:
     # Its own on/off choices, kept with the wishlist and DLC choices.
     extra_options: ClassVar[tuple[ExtraOption, ...]] = ()
 
-    def __init__(self, config: Config, client: httpx.Client | None = None):
+    def __init__(self, config: Config, client: httpx.Client | Callable[[], httpx.Client] | None = None):
+        # A client, or a function that makes one. Pages build importers just to
+        # ask whether they are set up, so the client is only made when needed:
+        # making one loads the certificate store, which is slow.
         self.config = config
-        self.client = client or httpx.Client(timeout=30.0, follow_redirects=False)
+        self._http = client if isinstance(client, httpx.Client) else None
+        self._make_http = client if callable(client) and self._http is None else None
+
+    @property
+    def client(self) -> httpx.Client:
+        if self._http is None:
+            make = self._make_http or (lambda: httpx.Client(timeout=30.0, follow_redirects=False))
+            self._http = make()
+        return self._http
+
+    @client.setter
+    def client(self, value: httpx.Client) -> None:
+        self._http = value
 
     def is_configured(self) -> bool:
         return all(self.config.has(c.env) for c in self.credentials if not c.optional)

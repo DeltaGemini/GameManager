@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS games (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS games_strict ON games(strict_key);
+CREATE INDEX IF NOT EXISTS games_parent ON games(parent_id);
 
 CREATE TABLE IF NOT EXISTS entries (
     id INTEGER PRIMARY KEY,

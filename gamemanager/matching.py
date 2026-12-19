@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 EDITION_WORDS = {
     "the",
@@ -30,6 +31,7 @@ EDITION_WORDS = {
 }
 
 
+@lru_cache(maxsize=65536)
 def strict_key(title: str) -> str:
     """Case, accent and punctuation-insensitive key. Equal keys are the same game."""
     s = re.sub(r"[™®©]", "", title)
@@ -40,6 +42,7 @@ def strict_key(title: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+@lru_cache(maxsize=65536)
 def loose_key(title: str) -> str:
     """Like strict_key but also drops edition words such as 'Definitive Edition'."""
     words = [w for w in strict_key(title).split() if w not in EDITION_WORDS]
@@ -59,8 +62,14 @@ def duplicate_reason(a: str, b: str) -> tuple[int, str] | None:
         return 92, "Same title apart from an edition name"
     if la and lb and (la.startswith(lb + " ") or lb.startswith(la + " ")) and min(len(la), len(lb)) >= 6:
         return 80, "One title extends the other"
-    ratio = similarity(a, b)
-    if ratio >= 0.9 and min(len(la), len(lb)) >= 6:
+    if min(len(la), len(lb)) < 6:
+        return None
+    # The full comparison is slow; skip pairs that cannot reach 0.9 anyway.
+    m = SequenceMatcher(None, la, lb)
+    if m.real_quick_ratio() < 0.9 or m.quick_ratio() < 0.9:
+        return None
+    ratio = m.ratio()
+    if ratio >= 0.9:
         return int(ratio * 100), "Very similar titles"
     return None
 

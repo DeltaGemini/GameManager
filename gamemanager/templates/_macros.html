@@ -3,9 +3,9 @@
 <span class="badge"><span class="sq src-{{ key }}"></span>{{ s.short }}</span>
 {%- endmacro %}
 
-{% macro cover(g, pal, kind_label, big=False) -%}
+{% macro cover(g, pal, kind_label, big=False, thumb=False) -%}
 <div class="cov pal-{{ pal }}{% if big %} big{% endif %}">
-  {% if g.cover_src %}<img src="{{ g.cover_src }}" alt="" loading="lazy">{% endif %}
+  {% if g.cover_src %}<img src="{{ g.cover_thumb_src if thumb else g.cover_src }}" alt="" loading="lazy" decoding="async">{% endif %}
   <div class="cov-top"><span>{{ g.year or '' }}</span><span>{{ kind_label }}</span></div>
   {% if not g.cover_src %}<div class="cov-title">{{ g.title }}</div>{% endif %}
 </div>

@@ -133,6 +133,12 @@ def test_sync_all_keeps_pictures_and_store_details(client, service):
     assert "immutable" in r.headers["cache-control"]
     assert Image.open(io.BytesIO(r.content)).size == (600, 900)
 
+    # The list's rows ask for a small copy of the cover, made once.
+    thumb = client.get(g.cover_thumb_src)
+    assert thumb.status_code == 200 and "immutable" in thumb.headers["cache-control"]
+    assert Image.open(io.BytesIO(thumb.content)).size == (120, 180)
+    assert g.cover_thumb_src.replace("&", "&amp;") in client.get("/").text
+
     page = client.get(f"/?game={g.id}").text
     assert "gd-hero" in page and "Pictures from Steam" in page and "Screenshot 1 of Starfall Drift" in page
 

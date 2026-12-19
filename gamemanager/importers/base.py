@@ -40,6 +40,9 @@ class ImportedItem:
     genre: str | None = None
     developer: str | None = None
     description: str | None = None
+    # Pictures the source offers for it, {kind: url}: cover, hero, logo, header,
+    # screenshot_<n>. Downloaded later by gamemanager/art, never hotlinked.
+    images: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ import re
 
 import httpx
 
+from ..art.sources import plain, steam_images
 from .base import Credential, ImportedItem, Importer, ImporterError, ImportOptions
 
 API = "https://api.steampowered.com"
@@ -76,6 +77,7 @@ class SteamImporter(Importer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.warnings: list[str] = []
+        self._details: dict[str, dict] = {}
 
     def _get(self, path: str, params: dict, what: str) -> dict:
         params = {"key": self.config.secret("STEAM_API_KEY"), "format": "json", **params}
@@ -139,7 +141,25 @@ class SteamImporter(Importer):
             except ImporterError as exc:
                 # Owned games still count; say what went wrong with the wishlist.
                 self.warnings.append(f"Wishlist skipped: {exc}")
+        self._add_store_details(items)
         return items
+
+    def _add_store_details(self, items: list[ImportedItem]) -> None:
+        """Pictures, developer and blurb for every game, 100 per request. Wishlisted
+        games were looked up already for their names; this reuses that."""
+        need = [i.external_id for i in items if i.external_id not in self._details]
+        self._details.update(self._store_items(need))
+        for item in items:
+            d = self._details.get(item.external_id)
+            if not d:
+                continue
+            item.images = steam_images(item.external_id, d.get("assets"))
+            info = d.get("basic_info") or {}
+            item.description = item.description or plain(info.get("short_description"))
+            devs = [
+                x.get("name") for x in info.get("developers") or [] if isinstance(x, dict) and x.get("name")
+            ]
+            item.developer = item.developer or (", ".join(devs)[:120] or None)
 
     def test(self) -> str:
         items = self.fetch(ImportOptions(wishlist=False))
@@ -149,10 +169,12 @@ class SteamImporter(Importer):
         data = self._get("IWishlistService/GetWishlist/v1/", {"steamid": account}, "the wishlist")
         appids = [str(i["appid"]) for i in data.get("response", {}).get("items", []) if "appid" in i]
         appids = [a for a in appids if a not in owned_ids]
-        details = self._store_items(appids)
+        self._details.update(self._store_items(appids))
         out = []
         for appid in appids:
-            name, item_type, parent = details.get(appid, (None, None, None))
+            d = self._details.get(appid) or {}
+            name, item_type = d.get("name"), d.get("type")
+            parent = (d.get("related_items") or {}).get("parent_appid")
             out.append(
                 ImportedItem(
                     external_id=appid,
@@ -165,26 +187,27 @@ class SteamImporter(Importer):
             )
         return out
 
-    def _store_items(self, appids: list[str]) -> dict[str, tuple[str | None, int | None, int | None]]:
-        """Look up names for wishlisted apps (the wishlist call returns ids only)."""
-        out: dict[str, tuple[str | None, int | None, int | None]] = {}
+    def _store_items(self, appids: list[str]) -> dict[str, dict]:
+        """Store details by app id: name, type, parent app, short blurb, developers and
+        the addresses of its pictures. The wishlist call returns ids only."""
+        out: dict[str, dict] = {}
         for start in range(0, len(appids), BATCH):
             chunk = appids[start : start + BATCH]
             payload = {
                 "ids": [{"appid": int(a)} for a in chunk],
                 "context": {"language": "english", "country_code": "GB"},
-                "data_request": {"include_basic_info": True},
+                "data_request": {"include_basic_info": True, "include_assets": True},
             }
             try:
                 data = self._get(
                     "IStoreBrowseService/GetItems/v1/", {"input_json": json.dumps(payload)}, "game names"
                 )
             except ImporterError:
-                continue  # names are nice to have; fall back to "Steam app N"
+                continue  # nice to have; names fall back to "Steam app N"
             for item in data.get("response", {}).get("store_items", []):
-                appid = str(item.get("appid") or item.get("id", {}).get("appid", ""))
-                if not appid:
+                if not isinstance(item, dict):
                     continue
-                parent = (item.get("related_items") or {}).get("parent_appid")
-                out[appid] = (item.get("name"), item.get("type"), parent)
+                appid = str(item.get("appid") or (item.get("id") or {}).get("appid", ""))
+                if appid:
+                    out[appid] = item
         return out

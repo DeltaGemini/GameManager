@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from .art.service import ArtService
+from .art.store import ArtStore
 from .config import Config
 from .db import Database
 from .importers import IMPORTERS
@@ -25,6 +27,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 META_KEY = "meta"
+ART_KEY = "art"
 
 
 def _now() -> str:
@@ -44,6 +47,8 @@ class SyncService:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self.art_store = ArtStore(db, config.data_dir)
+        self.art = ArtService(db, self.art_store, self.settings, self._client_factory)
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
@@ -132,9 +137,32 @@ class SyncService:
         for key, cls in IMPORTERS.items():
             if self.settings.integration(key)["enabled"] and cls(self.config).is_configured():
                 results[key] = self.sync(key)
-        if self.settings.get("metadata_enabled"):
-            self.fetch_metadata()
+        self.fetch_art()
         return results
+
+    # ------------------------------------------------------------------ art
+    def fetch_art(self) -> None:
+        """Store details and pictures, with IGDB between them filling what the stores lack."""
+        with self._lock:
+            if ART_KEY in self._running:
+                return
+            self._running.add(ART_KEY)
+        try:
+            looked = self.art.collect()
+            if self.settings.get("metadata_enabled"):
+                self.fetch_metadata()
+            saved = self.art.download()
+            if self.art.enabled:
+                pending = self.art.pending()
+                msg = f"Looked up {looked} games and saved {saved} pictures."
+                if pending:
+                    msg += f" {pending} games wait for the next run."
+                self._record(ART_KEY, "ok", msg, synced=True)
+        except Exception as exc:  # keep the scheduler alive
+            log.exception("Fetching art failed")
+            self._record(ART_KEY, "error", f"Unexpected error: {type(exc).__name__}")
+        finally:
+            self._running.discard(ART_KEY)
 
     # -------------------------------------------------------------- metadata
     def fetch_metadata(self, limit: int = 50) -> int:

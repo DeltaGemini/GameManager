@@ -9,11 +9,12 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import __version__
+from .art.store import KINDS as ART_KINDS
 from .config import Config, load_config
 from .db import Database
 from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, source_info
@@ -23,7 +24,7 @@ from .importers.login import LoginImporter
 from .library import MANUAL_PREFIX, Game
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .netguard import HomeNetworkMiddleware
-from .sync import META_KEY, SyncService
+from .sync import ART_KEY, META_KEY, SyncService
 
 HERE = Path(__file__).parent
 STATUS = {
@@ -51,7 +52,7 @@ NAV = [
 GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "ℹ️"}
 VIEWS = ("list", "covers")
 # Settings sections that are not integrations.
-PAGE_SECTIONS = ("appearance", "general")
+PAGE_SECTIONS = ("appearance", "general", "art")
 MAX_VALUE = 2048
 
 
@@ -218,6 +219,18 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         }
 
     # ------------------------------------------------------------ routes
+    @app.get("/media/{game_id}/{kind}")
+    def media(game_id: int, kind: str, n: int = 0, v: str = ""):
+        """A picture kept in the data volume. With ?v= the address changes whenever
+        the picture does, so browsers may keep it for a year."""
+        if kind not in ART_KINDS or not 0 <= n <= 9:
+            raise HTTPException(404)
+        path = service.art_store.path(game_id, kind, n)
+        if path is None or not path.is_file():
+            raise HTTPException(404)
+        cache = "public, max-age=31536000, immutable" if v else "public, max-age=86400"
+        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": cache})
+
     @app.get("/healthz")
     def healthz():
         return {"ok": True}
@@ -562,6 +575,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "sync_hours": int(settings.get("sync_hours") or 0),
                 "metadata_enabled": bool(settings.get("metadata_enabled")),
             },
+            art=art_view() if i == "art" else None,
             test_result=request.query_params.get("test", ""),
         )
 
@@ -693,6 +707,41 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             raise HTTPException(404, "Unknown integration")
         ok, msg = service.test(key)
         return redirect("/settings", msg, i=key, test="ok" if ok else "err")
+
+    def art_view() -> dict:
+        count, size = service.art_store.usage()
+        return {
+            "enabled": bool(settings.get("art_enabled")),
+            "screenshots": bool(settings.get("art_screenshots")),
+            "pictures": count,
+            "size_mb": round(size / 1_000_000, 1),
+            "pending": service.art.pending(),
+            "running": service.is_running(ART_KEY),
+            "state": service.state(ART_KEY),
+            "can_store": service.art_store.available,
+        }
+
+    @app.post("/settings/art")
+    def save_art(enabled: str = Form(""), screenshots: str = Form("")):
+        settings.set("art_enabled", bool(enabled))
+        settings.set("art_screenshots", bool(screenshots))
+        return redirect("/settings", "Saved.", i="art")
+
+    @app.post("/settings/art/{action}")
+    def art_action(action: str):
+        if action == "run":
+            if not service.art.enabled:
+                return redirect("/settings", "Pictures and details are switched off.", i="art")
+            service.run_in_background(service.fetch_art)
+            return redirect("/settings", "Fetching pictures and details in the background.", i="art")
+        if action == "refresh":
+            service.art.refresh()
+            service.run_in_background(service.fetch_art)
+            return redirect("/settings", "Looking at every game again in the background.", i="art")
+        if action == "clear":
+            service.art_store.clear()
+            return redirect("/settings", "Pictures removed. They are fetched again on the next run.", i="art")
+        raise HTTPException(404)
 
     @app.post("/settings/general")
     def save_general(

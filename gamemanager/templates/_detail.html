@@ -1,5 +1,12 @@
 {# The chosen game, laid out as RetroManager's Game Details panel #}
 <article class="gd" aria-labelledby="gd-title">
+  {% set hero = g.picture('hero') %}{% set logo = g.picture('logo') %}
+  {% if hero %}
+  <div class="gd-hero">
+    <img class="gd-hero-img" src="{{ hero.url }}" alt="" loading="lazy">
+    {% if logo %}<img class="gd-hero-logo" src="{{ logo.url }}" alt="{{ g.title }}" loading="lazy">{% endif %}
+  </div>
+  {% endif %}
   <div class="gd-inner">
     <div class="gd-head">
       <div class="gd-heading">
@@ -27,6 +34,7 @@
           {% if g.system %}<dt>System</dt><dd>{{ g.system }}</dd>{% endif %}
         </dl>
         {% if g.description %}<p class="gd-desc">{{ g.description }}</p>{% endif %}
+        {% if g.art_credits %}<p class="gd-note gd-credit">Pictures from {{ g.art_credits|join(', ') }}</p>{% endif %}
       </div>
     </div>
     <div class="gd-sections">
@@ -53,6 +61,14 @@
             <span class="badges"><span class="status {% if x.owned %}st-ok{% elif x.wishlist %}st-warn{% endif %}">{% if x.owned %}OWNED{% elif x.wishlist %}WISHLIST{% else %}NOT OWNED{% endif %}</span>{% for s in x.sources %}{{ badge(s) }}{% endfor %}</span>
           </div>
           {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      {% if g.screenshots %}
+      <details class="gd-section" open>
+        <summary><span class="gd-section-title">Screenshots</span><span class="gd-section-summary">{{ g.screenshots|length }}</span></summary>
+        <div class="gd-section-body gd-shots">
+          {% for p in g.screenshots %}<a href="{{ p.url }}" target="_blank" rel="noopener"><img src="{{ p.url }}" alt="Screenshot {{ loop.index }} of {{ g.title }}" loading="lazy"{% if p.width %} width="{{ p.width }}" height="{{ p.height }}"{% endif %}></a>{% endfor %}
         </div>
       </details>
       {% endif %}

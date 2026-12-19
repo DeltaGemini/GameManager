@@ -49,7 +49,8 @@ to each store page and to the matching RetroManager entry, and answers
 | Nintendo Switch | Manual entries or uploaded list | Nintendo has no API |
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
 | PlayStation, Xbox | Manual entries for now | Importers designed for phase 3 ([notes](docs/phase3-console-importers.md)) |
-| IGDB metadata | Automatic, off by default | Covers, descriptions, years, developers, DLC lists |
+| Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam and GOG's public store data, kept on the server |
+| IGDB metadata | Automatic, off by default | Fills what the stores don't have; DLC lists |
 
 Subscription libraries (Game Pass, PS Plus and similar) are never imported.
 Only games you bought (free games you claimed on Epic or GOG count as yours).
@@ -186,8 +187,9 @@ change settings through your browser.
 ### Backups
 
 The whole library is one SQLite file in the `gamemanager-data` volume. The
-volume also holds the Epic and GOG logins (`/data/tokens/`) and uploaded lists
-(`/data/imports/`); a backup of the whole volume therefore contains logins, so
+volume also holds the Epic and GOG logins (`/data/tokens/`), uploaded lists
+(`/data/imports/`) and downloaded pictures (`/data/media/`, which can be fetched
+again); a backup of the whole volume therefore contains logins, so
 keep it private. Backing up only the database, as below, leaves them out:
 
 ```sh
@@ -312,6 +314,31 @@ If both apps run on the same server, `localhost` inside the GameManager
 container means the container itself, so use the server's address. Give only
 the address and port: anything after it (such as `/shelf`) is ignored.
 
+### Art and details
+
+After each sync GameManager fetches pictures (cover, banner, logo, wide
+header and up to 4 screenshots) and details (description, genre, developer,
+release year) for every game. **Settings → Art and details** switches it, and
+screenshots, on or off, shows the disk space used, and has **Fetch now**,
+**Look at every game again** and **Remove all pictures**.
+
+- **Where from.** Each game's own store first, in the order Steam, GOG, Epic,
+  then IGDB (when it's switched on) for whatever the stores don't have. A
+  picture that won't download is taken from the next source. Details only
+  fill fields that are still empty.
+- **No keys needed** for the stores: these are the addresses the stores' own
+  pages and launchers use (Steam's store API and image server, GOG's public
+  catalogue). They are unofficial and could change; if one does, its games
+  fall back to the next source and the pictures already kept stay.
+- **Kept on the server.** Pictures are downloaded once, made smaller and
+  saved as WebP under `/data/media/<game id>/` in the data volume, so pages
+  load quickly and work when a store is down, and the stores never see what
+  you browse. Expect roughly 0.7 MB a game with screenshots, 0.25 MB without.
+- **Pace.** Steam's store allows about 200 look-ups in 5 minutes, so each run
+  does up to 300 games and a big library is finished over a few runs.
+- Downloads only go to internet addresses: an address that points at the home
+  network (or redirects there) is refused.
+
 ### IGDB metadata
 
 1. Register an application at <https://dev.twitch.tv/console/apps> (category
@@ -322,7 +349,8 @@ the address and port: anything after it (such as `/shelf`) is ignored.
 3. In GameManager, Settings → General, switch on **Fetch covers and details
    from IGDB**. Details are fetched after each sync, 50 games at a time.
 
-Covers load from IGDB's image server in your browser.
+IGDB fills only what the stores left empty, and its pictures are downloaded to
+the server like the stores' (see Art and details).
 
 ## Development
 

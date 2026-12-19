@@ -49,7 +49,7 @@ to each store page and to the matching RetroManager entry, and answers
 | Nintendo Switch | Manual entries or uploaded list | Nintendo has no API |
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
 | PlayStation, Xbox | Manual entries for now | Importers designed for phase 3 ([notes](docs/phase3-console-importers.md)) |
-| Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam and GOG's public store data, kept on the server |
+| Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG and Epic, kept on the server |
 | IGDB metadata | Automatic, off by default | Fills what the stores don't have; DLC lists |
 
 Subscription libraries (Game Pass, PS Plus and similar) are never imported.
@@ -328,7 +328,8 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
   fill fields that are still empty.
 - **No keys needed** for the stores: these are the addresses the stores' own
   pages and launchers use (Steam's store API and image server, GOG's public
-  catalogue). They are unofficial and could change; if one does, its games
+  catalogue, and the Epic catalogue the Epic sign-in already reads). They are
+  unofficial and could change; if one does, its games
   fall back to the next source and the pictures already kept stay.
 - **Kept on the server.** Pictures are downloaded once, made smaller and
   saved as WebP under `/data/media/<game id>/` in the data volume, so pages
@@ -349,8 +350,10 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
 3. In GameManager, Settings → General, switch on **Fetch covers and details
    from IGDB**. Details are fetched after each sync, 50 games at a time.
 
-IGDB fills only what the stores left empty, and its pictures are downloaded to
-the server like the stores' (see Art and details).
+IGDB fills only what the stores left empty (it's the main source for Ubisoft,
+EA and Switch list entries), and its cover, artwork and screenshots are
+downloaded to the server like the stores' (see Art and details). A match must
+have the same numbers in its title, so a sequel is never taken for the game.
 
 ## Development
 

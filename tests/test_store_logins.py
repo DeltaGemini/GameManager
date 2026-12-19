@@ -170,7 +170,7 @@ def test_epic_wishlist_failure_keeps_owned_games(client, service):
 
 def test_epic_catalogue_is_cached(client, service):
     connect_epic(client)
-    cache = Path(service.config.data_dir) / "cache" / "epic-catalog.json"
+    cache = Path(service.config.data_dir) / "cache" / "epic-catalog-v2.json"
     assert "nsharbor:eitem-harbor" in json.loads(cache.read_text())
 
 

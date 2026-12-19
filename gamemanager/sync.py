@@ -187,6 +187,7 @@ class SyncService:
                     description=meta.description,
                     cover_url=meta.cover_url,
                     dlc=meta.dlc if self.settings.integration(META_KEY)["dlc"] else [],
+                    images=meta.images,
                 )
                 done += 1
                 time.sleep(0.3)  # IGDB allows 4 requests a second

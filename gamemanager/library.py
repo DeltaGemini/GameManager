@@ -43,9 +43,9 @@ class Game:
 
     @property
     def cover_src(self) -> str | None:
-        """The cover to show: the one kept on the server, else IGDB's address (older data)."""
+        """The cover kept on the server. Pages never load pictures from elsewhere."""
         pic = self.picture("cover")
-        return pic.url if pic else self.cover_url
+        return pic.url if pic else None
 
     @property
     def banner_src(self) -> str | None:

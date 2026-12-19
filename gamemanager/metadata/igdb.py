@@ -6,6 +6,7 @@ entered in Settings (or the server env file), and the "Metadata" toggle switched
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -18,11 +19,14 @@ from ..matching import loose_key, similarity
 
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"  # noqa: S105 - a URL, not a secret
 GAMES_URL = "https://api.igdb.com/v4/games"
-COVER_URL = "https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.jpg"
+IMAGE_URL = "https://images.igdb.com/igdb/image/upload/{size}/{image_id}.jpg"
+COVER_URL = IMAGE_URL.replace("{size}", "t_cover_big")
 FIELDS = (
     "name,first_release_date,summary,cover.image_id,genres.name,"
-    "involved_companies.developer,involved_companies.company.name,dlcs.name,expansions.name"
+    "involved_companies.developer,involved_companies.company.name,dlcs.name,expansions.name,"
+    "artworks.image_id,screenshots.image_id"
 )
+MAX_SCREENSHOTS = 4
 
 CREDENTIALS = (
     Credential("Client ID", "IGDB_CLIENT_ID", hint="From a Twitch developer application (dev.twitch.tv)"),
@@ -39,6 +43,8 @@ class Metadata:
     description: str | None
     cover_url: str | None
     dlc: list[tuple[str, str]] = field(default_factory=list)
+    # Pictures for the server's cache, {kind: url}; used where the stores have none
+    images: dict[str, str] = field(default_factory=dict)
 
 
 class IGDBClient:
@@ -113,12 +119,38 @@ def best_match(title: str, results: list[dict]) -> Metadata | None:
     best, best_score = None, 0.0
     for r in results:
         name = r.get("name") or ""
+        if _numbers(name) != _numbers(title):
+            continue  # a sequel or a different year's edition, not this game
         score = 1.0 if loose_key(name) == loose_key(title) else similarity(name, title)
         if score > best_score:
             best, best_score = r, score
     if best is None or best_score < 0.8:
         return None
     return to_metadata(best)
+
+
+_ROMAN = {
+    "ii": "2",
+    "iii": "3",
+    "iv": "4",
+    "v": "5",
+    "vi": "6",
+    "vii": "7",
+    "viii": "8",
+    "ix": "9",
+    "x": "10",
+}
+
+
+def _numbers(title: str) -> list[str]:
+    """The numbers in a title (Roman numerals counted), which must agree for a match."""
+    words = re.findall(r"[a-z0-9]+", title.lower())
+    return [_ROMAN.get(w, w).lstrip("0") or "0" for w in words if w.isdigit() or w in _ROMAN]
+
+
+def _image_ids(value) -> list[str]:
+    items = value if isinstance(value, list) else [value]
+    return [i["image_id"] for i in items if isinstance(i, dict) and isinstance(i.get("image_id"), str)]
 
 
 def to_metadata(r: dict) -> Metadata:
@@ -132,6 +164,14 @@ def to_metadata(r: dict) -> Metadata:
     cover = r.get("cover", {}).get("image_id") if isinstance(r.get("cover"), dict) else None
     dlc = [(d["name"], "DLC") for d in r.get("dlcs", []) if d.get("name")]
     dlc += [(d["name"], "Expansion") for d in r.get("expansions", []) if d.get("name")]
+    images: dict[str, str] = {}
+    if cover:
+        images["cover"] = IMAGE_URL.format(size="t_cover_big_2x", image_id=cover)
+    artworks = _image_ids(r.get("artworks"))
+    if artworks:
+        images["hero"] = IMAGE_URL.format(size="t_1080p", image_id=artworks[0])
+    for i, shot in enumerate(_image_ids(r.get("screenshots"))[:MAX_SCREENSHOTS], start=1):
+        images[f"screenshot_{i}"] = IMAGE_URL.format(size="t_screenshot_big", image_id=shot)
     return Metadata(
         igdb_id=int(r["id"]),
         year=year,
@@ -140,4 +180,5 @@ def to_metadata(r: dict) -> Metadata:
         description=r.get("summary"),
         cover_url=COVER_URL.format(image_id=cover) if cover else None,
         dlc=dlc,
+        images=images,
     )

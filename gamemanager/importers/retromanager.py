@@ -32,8 +32,8 @@ from .base import Credential, ImportedItem, Importer, ImporterError, ImportOptio
 
 LOGIN_COOKIE = "rm_profile"
 ADDRESS_HELP = (
-    "Set RETROMANAGER_URL to RetroManager's own address and port only, with nothing after it, "
-    "for example http://<server-address>:5000."
+    "Set the RetroManager address (RETROMANAGER_URL) to RetroManager's own address and port "
+    "only, with nothing after it, for example http://<server-address>:5000."
 )
 
 
@@ -133,11 +133,27 @@ class RetroManagerImporter(Importer):
     color = "#F5B544"
     method = "Reads RetroManager's systems and games through its API on the home network. Read only."
     credentials = (
-        Credential("RetroManager address", "RETROMANAGER_URL", optional=True),
         Credential(
-            "Player profile (only if RetroManager login is on)", "RETROMANAGER_PROFILE", optional=True
+            "RetroManager address",
+            "RETROMANAGER_URL",
+            optional=True,
+            kind="url",
+            hint="The address you open RetroManager at, such as http://<server>:<port>",
         ),
-        Credential("Export file path (instead of the address)", "RETROMANAGER_EXPORT_FILE", optional=True),
+        Credential(
+            "Player profile (only if RetroManager login is on)",
+            "RETROMANAGER_PROFILE",
+            optional=True,
+            kind="text",
+            hint="A player profile's name. Profiles with a PIN are not accepted.",
+        ),
+        Credential(
+            "Export file path (instead of the address)",
+            "RETROMANAGER_EXPORT_FILE",
+            optional=True,
+            kind="path",
+            hint="A RetroManager JSON export, as a path inside the GameManager container",
+        ),
     )
 
     def is_configured(self) -> bool:
@@ -156,7 +172,8 @@ class RetroManagerImporter(Importer):
             raise redirected(resp.status_code)
         if resp.status_code == 401:
             raise ImporterError(
-                "RetroManager asks to sign in. Set RETROMANAGER_PROFILE to a player profile.", auth=True
+                "RetroManager asks to sign in. Enter a player profile in Settings (RETROMANAGER_PROFILE).",
+                auth=True,
             )
         if resp.status_code == 403:
             raise ImporterError("RetroManager refused the request for this profile.", auth=True)
@@ -190,7 +207,7 @@ class RetroManagerImporter(Importer):
             raise ImporterError(f"No RetroManager sign-in at that address. {ADDRESS_HELP}")
         if resp.status_code >= 400:
             raise ImporterError(
-                "RetroManager did not accept the profile. Check RETROMANAGER_PROFILE.", auth=True
+                "RetroManager did not accept the profile. Check the player profile in Settings.", auth=True
             )
         token = resp.cookies.get(LOGIN_COOKIE)
         if token:
@@ -201,7 +218,7 @@ class RetroManagerImporter(Importer):
         if not base:
             if self.config.has("RETROMANAGER_EXPORT_FILE"):
                 return parse_export(self._read_file(self.config.secret("RETROMANAGER_EXPORT_FILE")))
-            raise ImporterError("Set RETROMANAGER_URL or RETROMANAGER_EXPORT_FILE.", auth=True)
+            raise ImporterError("Enter a RetroManager address or export file path in Settings.", auth=True)
         self._sign_in(base)
         systems = self._get(base, "/api/systems").get("systems", [])
         items: list[ImportedItem] = []

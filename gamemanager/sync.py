@@ -120,6 +120,8 @@ class SyncService:
             msg = self.igdb().test() if key == META_KEY else self.importer(key).test()
             if key == META_KEY:
                 self._record(key, "ok", msg)
+            elif self.state(key)["status"] in ("auth_error", "error"):
+                self.mark(key, "never", None)  # it works now; the old error no longer applies
             return True, msg
         except ImporterError as exc:
             self._record(key, "auth_error" if exc.auth else "error", str(exc))

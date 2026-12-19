@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -16,7 +16,7 @@ from . import __version__
 from .config import Config, load_config
 from .db import Database
 from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, source_info
-from .importers.base import ImporterError
+from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
 from .library import MANUAL_PREFIX, Game
@@ -49,6 +49,35 @@ NAV = [
 ]
 GROUP_ICONS = {"pc": "🖥️", "console": "🎮", "retro": "🕹️", "meta": "ℹ️"}
 VIEWS = ("list", "covers")
+# Settings sections that are not integrations.
+PAGE_SECTIONS = ("appearance", "general")
+MAX_VALUE = 2048
+
+
+def connector_fields() -> dict[str, dict[str, Credential]]:
+    """Values each integration takes from Settings (or the env file), by integration key."""
+    fields = {
+        key: {c.env: c for c in cls.credentials}
+        for key, cls in IMPORTERS.items()
+        if cls.setup == "env" and cls.credentials
+    }
+    fields[META_KEY] = {c.env: c for c in IGDB_CREDENTIALS}
+    return fields
+
+
+def check_value(cred: Credential, value: str) -> str | None:
+    """Return a plain reason the value can't be used, or None. Never echoes the value."""
+    if len(value) > MAX_VALUE:
+        return f"{cred.label} is too long."
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        return f"{cred.label} has a line break or control character in it."
+    if cred.kind == "url":
+        parts = urlsplit(value if "://" in value else "http://" + value)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return f"{cred.label} must be an http:// or https:// address."
+    if cred.kind == "path" and not value.startswith("/"):
+        return f"{cred.label} must be a full path inside the container, starting with /."
+    return None
 
 
 def create_app(config: Config | None = None, service: SyncService | None = None) -> FastAPI:
@@ -57,6 +86,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         service = SyncService(cfg, Database(cfg.db_path))
     lib = service.library
     settings = service.settings
+    FIELDS = connector_fields()
+    INTEGRATION_KEYS = SOURCE_ORDER + [META_KEY]
+    SETTINGS_KEYS = list(PAGE_SECTIONS) + INTEGRATION_KEYS
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -377,12 +409,26 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         st = service.state(key)
         rejected = st["status"] == "auth_error"
         cred_rows = []
+        editable = key in FIELDS
         for c in creds:
-            if cfg.has(c.env):
+            where = cfg.source(c.env)
+            if where:
                 cstate = ("err", "EXPIRED OR REJECTED") if rejected else ("ok", "SET")
             else:
                 cstate = ("off", "NOT SET") if c.optional else ("err", "MISSING")
-            cred_rows.append({"label": c.label, "env": c.env, "cls": cstate[0], "state": cstate[1]})
+            cred_rows.append(
+                {
+                    "label": c.label,
+                    "env": c.env,
+                    "cls": cstate[0],
+                    "state": cstate[1],
+                    "source": where,
+                    "kind": c.kind,
+                    "hint": c.hint,
+                    "optional": c.optional,
+                    "editable": editable,
+                }
+            )
         login = None
         upload = None
         if isinstance(importer, LoginImporter):
@@ -397,6 +443,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                     "env": "kept in the server's data volume",
                     "cls": cstate[0],
                     "state": cstate[1],
+                    "editable": False,
                 }
             )
             login = {
@@ -426,6 +473,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "status": state,
             "planned": planned,
             "creds": cred_rows,
+            "editable": editable,
             "opts": opts,
             "state": st,
             "manual": key == "switch",
@@ -486,10 +534,12 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         return redirect(f"/game/{game_id}", "Added to your library.")
 
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request, i: str = "steam"):
-        keys = SOURCE_ORDER + [META_KEY]
-        if i not in keys:
-            i = "steam"
+    def settings_page(request: Request, i: str = ""):
+        # No section chosen: a phone shows the list of sections; a wide screen
+        # shows Appearance beside it.
+        picked = i in SETTINGS_KEYS
+        if not picked:
+            i = "appearance"
         groups = [
             (label, [integration_view(k) for k in SOURCE_ORDER if source_info(k)["group"] == grp])
             for grp, label in GROUPS
@@ -500,7 +550,10 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "settings.html",
             page="settings",
             groups=groups,
-            sel=integration_view(i),
+            section=i,
+            picked=picked,
+            sel=integration_view(i) if i in INTEGRATION_KEYS else None,
+            can_store=cfg.can_store,
             general={
                 "show_dlc": bool(settings.get("show_dlc")),
                 "sync_hours": int(settings.get("sync_hours") or 0),
@@ -585,6 +638,52 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             headers={"Content-Disposition": 'attachment; filename="gamemanager-list-template.csv"'},
         )
 
+    @app.post("/settings/connector/{key}")
+    async def save_connector(request: Request, key: str):
+        """Save the values typed into an integration's Connection form.
+
+        A blank field keeps what is there; a ticked "Clear" box removes the value
+        saved in Settings, so the env file's value (if any) is used again."""
+        fields = FIELDS.get(key)
+        if fields is None:
+            raise HTTPException(404, "This integration has nothing to enter")
+        if not cfg.can_store:
+            return redirect(
+                "/settings",
+                "GameManager has no data folder to keep settings in. Check that the data volume is mounted at /data.",
+                i=key,
+            )
+        form = await request.form()
+        changes: dict[str, str | None] = {}
+        for env, cred in fields.items():
+            raw = form.get(env)
+            value = raw.strip() if isinstance(raw, str) else ""
+            if value:
+                problem = check_value(cred, value)
+                if problem:
+                    return redirect("/settings", f"Not saved: {problem}", i=key)
+                changes[env] = value
+            elif form.get(f"clear_{env}"):
+                changes[env] = None
+        if not changes:
+            msg = "Nothing changed. Type a new value, or tick Clear to remove one."
+        else:
+            cfg.save_values(changes)
+            # New values: an old "rejected" verdict no longer applies until tested again.
+            if service.state(key)["status"] == "auth_error":
+                service.mark(key, "never", None)
+            msg = "Saved."
+        if form.get("action") == "test":
+            if key == META_KEY:
+                configured = service.igdb().is_configured()
+            else:
+                configured = service.importer(key).is_configured()
+            if not configured:
+                return redirect("/settings", f"{msg} Fill in the missing values to test.", i=key)
+            ok, test_msg = service.test(key)
+            return redirect("/settings", f"{msg} {test_msg}".strip(), i=key, test="ok" if ok else "err")
+        return redirect("/settings", msg, i=key)
+
     @app.post("/settings/test/{key}")
     def test_integration(key: str):
         if key not in list(IMPORTERS) + [META_KEY]:
@@ -597,12 +696,12 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         show_dlc: str = Form(""),
         sync_hours: int = Form(6),
         metadata_enabled: str = Form(""),
-        i: str = Form("steam"),
+        i: str = Form("general"),
     ):
         settings.set("show_dlc", bool(show_dlc))
         settings.set("sync_hours", sync_hours if sync_hours in (0, 1, 6, 24) else 6)
         settings.set("metadata_enabled", bool(metadata_enabled))
-        return redirect("/settings", "Saved.", i=i if i in SOURCE_ORDER + [META_KEY] else "steam")
+        return redirect("/settings", "Saved.", i=i if i in SETTINGS_KEYS else "general")
 
     return app
 

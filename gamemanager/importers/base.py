@@ -47,6 +47,10 @@ class Credential:
     label: str
     env: str
     optional: bool = False
+    # How it is entered in Settings: 'secret' (a key or ID, typed into a hidden
+    # field), 'url' (an http(s) address), 'text' or 'path' (a file on the server).
+    kind: str = "secret"
+    hint: str = ""
 
 
 @dataclass
@@ -65,7 +69,7 @@ class Importer:
     credentials: ClassVar[tuple[Credential, ...]] = ()
     supports_wishlist: ClassVar[bool] = False
     supports_dlc: ClassVar[bool] = False
-    # How it is set up: 'env' (values in the server env file), 'login' (a
+    # How it is set up: 'env' (values entered in Settings or the env file), 'login' (a
     # one-time sign-in from Settings) or 'file' (a list uploaded in Settings).
     setup: ClassVar[str] = "env"
     # Status shown while it is not set up: 'setup' (needs setup) or 'manual'.

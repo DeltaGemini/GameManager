@@ -403,6 +403,13 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
 .credtable { border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
 .credrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border-color); background: var(--bg-tertiary); }
 .credrow:first-child { border-top: 0; }
+/* Editable connector values: label and status on top, the new-value box below */
+.credrow-edit { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; }
+.credrow-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.connector-form { gap: 10px; }
+.connector-form .field input { width: 100%; font-family: var(--font-mono, monospace); }
+/* "All settings" only appears on phones, where one section shows at a time */
+.settings-back { display: none; align-self: flex-start; }
 /* Store sign-in and list upload, in Settings */
 .steps { margin: 6px 0 10px; padding-left: 1.4em; display: flex; flex-direction: column; gap: 4px; }
 .notes { margin: 10px 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 3px; }
@@ -457,6 +464,11 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
     .game-list-header { position: sticky; top: var(--rm-header-h); }
     .cover-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
     .settings { grid-template-columns: 1fr; }
+    /* One step at a time, like the Library: the list of sections, then the chosen one */
+    .settings:not(.picked) .settings-main { display: none; }
+    .settings.picked .settings-nav { display: none; }
+    .settings.picked .settings-back { display: inline-flex; }
+    .settings-picked .page-intro { display: none; }
     .rm-subbar.with-back .summary { display: none; }
     .page { padding: 12px; }
     .gd-title { font-size: 1.57rem; }

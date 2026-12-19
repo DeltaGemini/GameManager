@@ -121,8 +121,9 @@ You need Docker with the Compose plugin on the server.
    - The integration values below are optional here: you can type them into
      GameManager's Settings page instead once it is running.
    - `STEAM_API_KEY` and `STEAM_ACCOUNT_ID` (see "Steam" below).
-   - `RETROMANAGER_URL`, plus `RETROMANAGER_PROFILE` if RetroManager's login
-     is on (see "RetroManager" below).
+   - `RETROMANAGER_URL`, plus `RETROMANAGER_PROFILE` (and `RETROMANAGER_PIN`
+     for a profile with a PIN) if RetroManager's login is on (see
+     "RetroManager" below).
    - Optionally `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` for covers.
 
 4. Build and start (or set `image: ghcr.io/deltagemini/gamemanager:latest`
@@ -291,9 +292,17 @@ RetroManager (`<address>/?system=<system>&game=<rom path>`).
 
 - In **Settings → RetroManager** (or `.env`), set the address (`RETROMANAGER_URL`) to RetroManager's address as the GameManager
   container can reach it, for example `http://<server-address>:5000`.
-- If RetroManager's login is on, set `RETROMANAGER_PROFILE` to a **player**
-  profile. Players sign in without a PIN, and a player can only read the
-  library. Admin profiles need a PIN and are refused on purpose.
+- If RetroManager's login is on, set **Player profile** (`RETROMANAGER_PROFILE`)
+  to the profile's name exactly as RetroManager shows it. A player profile
+  signs in without a PIN.
+- If that profile asks for a PIN when you sign in to RetroManager (admin
+  profiles do), also type the PIN into **Profile PIN** (`RETROMANAGER_PIN`),
+  then press **Save and test**. Like the other credentials it is kept in the
+  owner-only settings file, never shown again, and Settings only says whether
+  it is set or was rejected. GameManager still only reads from RetroManager.
+  If the PIN is wrong, Settings says so; after five wrong PINs RetroManager
+  pauses sign-ins for that profile for a minute. A player profile is the
+  safer choice when you have one.
 - Instead of the address you can mount a JSON export and set
   `RETROMANAGER_EXPORT_FILE=/import/retromanager.json` (uncomment the volume
   line in `docker-compose.yml`). The file holds a list of games, each with

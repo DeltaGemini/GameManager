@@ -46,6 +46,8 @@ def steam_handler(request: httpx.Request) -> httpx.Response:
 
 
 FAKE_PROFILE = "player-one"
+FAKE_ADMIN = "admin-one"
+FAKE_PIN = "4321"
 FAKE_COOKIE = "signed-test-cookie"
 
 
@@ -53,8 +55,14 @@ def retro_handler(request: httpx.Request) -> httpx.Response:
     """Mimics RetroManager with login switched on."""
     path = request.url.path
     if path == "/api/accounts/login" and request.method == "POST":
-        if json.loads(request.content).get("profile") != FAKE_PROFILE:
+        body = json.loads(request.content)
+        if body.get("profile") not in (FAKE_PROFILE, FAKE_ADMIN):
             return httpx.Response(404, json={"success": False, "error": "Unknown profile"})
+        if body.get("profile") == FAKE_ADMIN and body.get("pin") != FAKE_PIN:
+            # RetroManager answers a missing and a wrong PIN the same way.
+            return httpx.Response(
+                403, json={"success": False, "error": "That's not the PIN.", "pin_needed": True}
+            )
         return httpx.Response(
             200, json={"success": True}, headers={"set-cookie": f"rm_profile={FAKE_COOKIE}; HttpOnly; Path=/"}
         )

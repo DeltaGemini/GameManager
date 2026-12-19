@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -75,6 +76,8 @@ def check_value(cred: Credential, value: str) -> str | None:
         parts = urlsplit(value if "://" in value else "http://" + value)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             return f"{cred.label} must be an http:// or https:// address."
+    if cred.kind == "pin" and not re.fullmatch(r"[0-9]{4,8}", value):
+        return f"{cred.label} must be 4 to 8 digits."
     if cred.kind == "path" and not value.startswith("/"):
         return f"{cred.label} must be a full path inside the container, starting with /."
     return None

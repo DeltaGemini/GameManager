@@ -1,6 +1,6 @@
 [project]
 name = "gamemanager"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted, browse-only game library companion for RetroManager"
 requires-python = ">=3.12"
 dependencies = [

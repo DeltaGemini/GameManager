@@ -51,6 +51,20 @@
           {% endfor %}
         </div>
       </details>
+      {% if g.wishlist_only %}
+      <details class="gd-section" open>
+        <summary><span class="gd-section-title">Prices</span><span class="gd-section-summary">{% if prices and prices.pr.best %}From {{ prices.pr.best.price_text }}{% elif prices %}Checked {{ prices.pr.fetched_at }}{% else %}Not checked yet{% endif %}</span></summary>
+        <div class="gd-section-body" data-prices-box>
+          <div data-prices-slot aria-live="polite">
+          {% if prices %}{% with pr=prices.pr, mode=prices.mode, mine=prices.mine, again=prices.again, again_frag=prices.again_frag, region_label=prices.region_label %}{% include "_prices.html" %}{% endwith %}
+          {% else %}
+          <a class="btn btn-secondary btn-small" href="/game/{{ g.id }}?prices=1" data-prices-load="/prices?game={{ g.id }}">Check prices</a>
+          <span class="gd-note">Asks Steam, GOG and the other stores in Settings &gt; Prices.</span>
+          {% endif %}
+          </div>
+        </div>
+      </details>
+      {% endif %}
       {% if dlc %}
       <details class="gd-section" open>
         <summary><span class="gd-section-title">DLC and expansions</span><span class="gd-section-summary">{{ dlc|selectattr('owned')|list|length }} of {{ dlc|length }} owned</span></summary>

@@ -3,7 +3,7 @@
 {% block content %}
 <section aria-labelledby="page-h" class="page narrow">
   <div class="page-title"><h1 id="page-h">Do I own this?</h1></div>
-  <p class="page-intro">Type a title while you shop. Checks every store, console and RetroManager at once, and ignores edition names.</p>
+  <p class="page-intro">Type a title while you shop. Checks every store, console and RetroManager at once, and ignores edition names. For a game you don't own, it also shows what it costs in the stores.</p>
   <form method="get" action="/check" id="check-form" role="search">
     <label><span class="sr-only">Game title</span>
       <input class="filter-input bigsearch" type="search" name="q" value="{{ result.query }}" placeholder="Game title" autocomplete="off" autofocus id="check-input">
@@ -25,5 +25,15 @@
     {% endif %}
     {% endif %}
   </div>
+  <section class="check-prices" aria-labelledby="prices-h" id="check-prices" data-prices-box{% if auto_prices %} data-auto="1"{% endif %}{% if not result.query %} hidden{% endif %}>
+    <h2 id="prices-h" class="panel-title">Prices in the stores</h2>
+    <div data-prices-slot aria-live="polite">
+      {% if prices %}{% with pr=prices.pr, mode=prices.mode, mine=prices.mine, again=prices.again, again_frag=prices.again_frag, region_label=prices.region_label %}{% include "_prices.html" %}{% endwith %}
+      {% else %}
+      {% if result.price_error %}<p class="tiny txt-err">{{ result.price_error }}</p>{% endif %}
+      <a class="btn btn-secondary btn-small" data-prices-button href="/check?q={{ result.query|urlencode }}&amp;prices=1" data-prices-load="/prices?q={{ result.query|urlencode }}">Check prices for “<span data-prices-q>{{ result.query }}</span>”</a>
+      {% endif %}
+    </div>
+  </section>
 </section>
 {% endblock %}

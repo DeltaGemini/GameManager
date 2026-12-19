@@ -7,6 +7,7 @@
   {% if g %}<a class="back-link btn btn-secondary btn-small" href="{{ close_href }}">‹ Library</a>{% endif %}
   <h1 class="sr-only">Your library</h1>
   <span class="summary"><b>{{ summary.owned }}</b> games owned across <b>{{ summary.sources }}</b> sources · <b>{{ summary.wish }}</b> on wishlists · showing <b>{{ summary.shown }}</b></span>
+  {% if own != 'owned' and summary.wish %}<form method="post" action="/prices/wishlist" class="inline-form"><input type="hidden" name="back" value="/?own=wish"><button class="btn btn-secondary btn-small" type="submit"{% if prices_running %} disabled{% endif %}>{% if prices_running %}Checking prices…{% else %}Check wishlist prices{% endif %}</button></form>{% endif %}
   <span class="kbd-hint"><kbd>/</kbd> search · <kbd>Esc</kbd> close</span>
 </div>
 {% endblock %}
@@ -91,7 +92,7 @@
       <a id="g-{{ t.game.id }}" class="cover-tile{% if t.game.wishlist_only %} wish{% endif %}{% if g and g.id == t.game.id %} active{% endif %}" href="{{ t.href }}"{% if g and g.id == t.game.id %} aria-current="true"{% endif %} aria-label="{{ t.game.title }}, {% if t.game.wishlist_only %}on wishlist{% else %}owned on {% for s in t.game.owned_sources %}{{ src(s).label }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
         <div class="covwrap">
           {{ cover(t.game, t.pal, t.kind_label) }}
-          {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag">x{{ t.copies }}</span>{% endif %}
+          {% if t.game.wishlist_only %}<span class="game-flag wish">{{ t.price.split(' on ')[0] if t.price else 'WISHLIST' }}</span>{% elif t.copies > 1 %}<span class="game-flag">x{{ t.copies }}</span>{% endif %}
         </div>
         <div class="cover-title">{{ t.game.title }}</div>
         <div class="badges">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}</div>
@@ -109,7 +110,7 @@
           <span class="game-text">
             <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
             <span class="game-sub">{{ t.sub }}</span>
-            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}</span>
+            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}</span>
           </span>
           {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag" title="Owned {{ t.copies }} times">x{{ t.copies }}</span>{% endif %}
         </span>

@@ -17,6 +17,9 @@ DEFAULTS: dict[str, Any] = {
     "art_retro": True,  # RetroManager's own pictures for retro games
     "art_nintendo": True,  # Nintendo's European store for Switch games
     "art_sgdb": True,  # SteamGridDB, only ever used once its key is entered
+    # Store prices, looked up on request (see prices/)
+    "price_region": "GB",
+    "price_hours": 12,
 }
 
 

@@ -86,6 +86,20 @@ CREATE TABLE IF NOT EXISTS art_choices (
     PRIMARY KEY (game_id, kind)
 );
 
+-- Store prices looked up on request, kept for a few hours so pages stay quick.
+-- key is "q:<search words>" for a "Do I own it?" search or "g:<game id>" for a
+-- library game; best_* is the cheapest price in the chosen country's currency.
+CREATE TABLE IF NOT EXISTS price_cache (
+    key TEXT NOT NULL,
+    region TEXT NOT NULL,
+    fetched_at REAL NOT NULL,                   -- Unix time
+    payload TEXT NOT NULL,                      -- JSON, see prices/service.py
+    best_amount REAL,
+    best_currency TEXT,
+    best_store TEXT,
+    PRIMARY KEY (key, region)
+);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error

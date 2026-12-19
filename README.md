@@ -21,6 +21,18 @@ to each store page and to the matching RetroManager entry, and answers
   and which store entries were merged into it.
 - **Do I own it?**: a quick search that ignores edition names
   ("Definitive Edition", "Gold") and suggests close matches.
+- **Prices**: search "Do I own it?" for a game you don't own and it shows
+  what it costs at Steam, GOG, the Nintendo eShop and the Xbox Store (in your
+  country's currency), plus Epic, Humble, Fanatical and others through
+  CheapShark (US dollars, no key) or IsThereAnyDeal (your currency, free key),
+  with the lowest price ever seen and a link to each store page. It also says
+  if the game is already on one of your wishlists. Wishlist games get the same
+  prices on their game page and their cheapest price in the Library ("Check
+  wishlist prices" checks them all in the background). Prices are only looked
+  up when asked for and are kept on the server for 12 hours (Settings > Prices:
+  country, how long to keep them, which stores, the IsThereAnyDeal key).
+  PlayStation and the Epic store have no public price address, so they get a
+  link to their own search instead.
 - **Duplicates**: the same game bought on two stores, or sold under an edition
   name, is offered for merging. Merges survive later syncs.
 - **Sync**: each integration's status, last sync and a "Sync now" button, plus

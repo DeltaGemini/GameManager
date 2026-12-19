@@ -48,17 +48,22 @@ to each store page and to the matching RetroManager entry, and answers
 | Ubisoft Connect, EA app | Uploaded list | CSV or JSON file uploaded in Settings (no public APIs) |
 | Nintendo Switch | Manual entries or uploaded list | Nintendo has no API |
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
-| PlayStation, Xbox | Manual entries for now | Importers designed for phase 3 ([notes](docs/phase3-console-importers.md)) |
+| PlayStation | Automatic, **unofficial** | One-time sign-in from Settings (paste an NPSSO); PS4 and PS5 games you bought, not PS Plus |
+| Xbox | Automatic, **unofficial** | One-time Microsoft sign-in from Settings; your Xbox title history, Game Pass games left out by default |
 | Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG and Epic, kept on the server |
 | IGDB metadata | Automatic, off by default | Fills what the stores don't have; DLC lists |
 
-Subscription libraries (Game Pass, PS Plus and similar) are never imported.
+Subscription libraries (Game Pass, PS Plus and similar) are not imported.
 Only games you bought (free games you claimed on Epic or GOG count as yours).
+Xbox is the one exception to be aware of: Microsoft offers no list of bought
+games, so GameManager reads your Xbox title history and leaves out games Xbox
+marks as in Game Pass (see [Xbox](#xbox-unofficial)).
 
-**What is unofficial and may break.** Epic and GOG publish no library API for
-other apps. GameManager uses the same sign-in and library calls as the
-open-source launchers legendary, Heroic and lgogdownloader, with the stores'
-own public launcher client IDs. The stores can change these at any time. When
+**What is unofficial and may break.** Epic, GOG, Sony and Microsoft publish
+no library API for other apps. GameManager uses the same sign-in and library
+calls as the open-source launchers legendary, Heroic and lgogdownloader and the
+open-source psn-api and Xbox Live libraries, with the stores' own public app
+client IDs. The stores can change these at any time. When
 that happens, that store's sync stops with a plain message on the Sync page
 (and the header shows "needs attention"), its games stay in the library, and
 the other integrations carry on. The wishlist calls are the most fragile part:
@@ -76,7 +81,7 @@ addresses.
   database, never shown in a page (only SET, MISSING or REJECTED) and never in
   git. Values in `.env` on the server (gitignored) still work: a value saved in
   Settings wins, and clearing it there falls back to `.env`.
-- Store logins (Epic, GOG) are kept as owner-only files in the data volume
+- Store logins (Epic, GOG, PlayStation, Xbox) are kept as owner-only files in the data volume
   (`/data/tokens/`), never in the library database, never shown in a page,
   never written to the logs (the HTTP client's request log is switched off
   because some sign-in calls carry a code in the address).
@@ -192,7 +197,7 @@ change settings through your browser.
 ### Backups
 
 The whole library is one SQLite file in the `gamemanager-data` volume. The
-volume also holds the Epic and GOG logins (`/data/tokens/`), uploaded lists
+volume also holds the store logins (`/data/tokens/`), uploaded lists
 (`/data/imports/`) and downloaded pictures (`/data/media/`, which can be fetched
 again); a backup of the whole volume therefore contains logins, so
 keep it private. Backing up only the database, as below, leaves them out:
@@ -263,6 +268,57 @@ GOG's public catalogue, and the wishlist from your GOG account. Bundles
 shown under its base game. `GOG_CLIENT_ID` and `GOG_CLIENT_SECRET` can
 override GOG Galaxy's public client if GOG changes it.
 
+### PlayStation (unofficial)
+
+No env values needed. In GameManager, open **Settings → PlayStation**:
+
+1. Press **Open playstation.com** and sign in to your PlayStation account.
+2. In the same browser, open `https://ca.account.sony.com/api/v1/ssocookie`.
+   It shows one line, `{"npsso":"…"}`, with 64 letters and digits.
+3. Copy that line (or just the 64 characters), paste it into Settings and
+   press **Connect**.
+
+Treat the NPSSO like a password. The server swaps it for a PlayStation login
+straight away and does not keep it. The login lasts about two months and is
+renewed on each sync; if it lapses, Settings says so and you paste a new NPSSO.
+
+Games come from the "Purchased" list of the PlayStation website (PS4 and
+PS5). Games you got through PS Plus are left out, and the PS4 and PS5
+versions of one game are shown as one. PS3 and Vita purchases, add-ons and the
+PlayStation Store wishlist are not in that list: add those by hand if you want
+them. Store links go to the game's PlayStation Store page. PlayStation's own
+picture is a square icon, so IGDB's box art is preferred when IGDB is on.
+
+### Xbox (unofficial)
+
+No env values needed. In GameManager, open **Settings → Xbox**:
+
+1. Press **Open Microsoft sign-in** and sign in with the Microsoft account you
+   use on Xbox.
+2. The tab lands on a blank page whose address starts with
+   `login.live.com/oauth20_desktop.srf` and contains `code=`.
+3. Copy that whole address, paste it into Settings and press **Connect**
+   within a few minutes.
+
+Microsoft has no API that lists the games an account bought, so GameManager
+reads your **Xbox title history** (the Xbox app's "My games"): games played or
+installed on Xbox or Windows with that account. That means:
+
+- a game you bought but never started may be missing (add it by hand);
+- games Xbox marks as in Game Pass are left out, including ones you also
+  bought. Switch on **Include Game Pass games** under "What to import" to keep
+  them;
+- apps and phone-only titles are left out. Add-ons and the Xbox wishlist are
+  not available.
+
+Names, box art, banners, logos, screenshots, descriptions, developers and
+release years come from Xbox along with the list. Store links go to the
+game's Microsoft Store page. GameManager signs in with the Xbox app's public
+client; `XBOX_CLIENT_ID` in the env file swaps in your own Microsoft (Entra)
+app's client ID instead (redirect address
+`https://login.live.com/oauth20_desktop.srf`, personal Microsoft accounts;
+not yet tried with a real app).
+
 ### Ubisoft Connect, EA app and Switch lists
 
 Ubisoft, EA and Nintendo have no API to read a library from, so these take a
@@ -328,7 +384,7 @@ screenshots, on or off, shows the disk space used, and has **Fetch now**,
 **Look at every game again** and **Remove all pictures**.
 
 - **Where from.** Each game's own store first, in the order Steam, GOG, Epic,
-  then IGDB (when it's switched on) for whatever the stores don't have. A
+  Xbox, then IGDB (when it's switched on) for whatever the stores don't have. A
   picture that won't download is taken from the next source. Details only
   fill fields that are still empty.
 - **No keys needed** for the stores: these are the addresses the stores' own
@@ -399,13 +455,13 @@ gamemanager/
   web.py            routes and page data
   library.py        queries, import rules, duplicates, merging
   sync.py           runs importers, records status, background schedule
-  importers/        Steam, Epic, GOG, uploaded lists, RetroManager, planned
+  importers/        Steam, Epic, GOG, PlayStation, Xbox, uploaded lists, RetroManager
   vault.py          login tokens and uploaded lists in the data volume
   metadata/igdb.py  IGDB covers and details
   netguard.py       home-network guard and security headers
   templates/, static/
 scripts/            personal-data check, demo seed
-docs/               design notes (phase 3: PlayStation and Xbox)
+docs/               design notes (PlayStation and Xbox importers)
 tests/              made-up fixtures only
 ```
 

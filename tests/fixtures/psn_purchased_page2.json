@@ -1,0 +1,47 @@
+{
+ "data": {
+  "purchasedTitlesRetrieve": {
+   "__typename": "GameList",
+   "games": [
+    {
+     "__typename": "GameLibraryTitle",
+     "conceptId": "10000004",
+     "entitlementId": "EP0000-CUSA00004_00-EMBERRALLY000000",
+     "image": {
+      "__typename": "Media",
+      "url": "https://image.api.playstation.com/fake/10000004.png"
+     },
+     "isActive": true,
+     "isDownloadable": true,
+     "isPreOrder": false,
+     "membership": "NONE",
+     "name": "Ember Rally",
+     "platform": "PS4",
+     "productId": "EP0000-CUSA00004_00-EMBERRALLY000000",
+     "titleId": "CUSA00000_00"
+    },
+    {
+     "__typename": "GameLibraryTitle",
+     "conceptId": null,
+     "entitlementId": "EP0000-CUSA00005_00-VELVETORBIT00000",
+     "image": null,
+     "isActive": true,
+     "isDownloadable": true,
+     "isPreOrder": false,
+     "membership": "NONE",
+     "name": "Velvet Orbit",
+     "platform": "PS4",
+     "productId": "EP0000-CUSA00005_00-VELVETORBIT00000",
+     "titleId": "CUSA00000_00"
+    }
+   ],
+   "pageInfo": {
+    "__typename": "PageInfo",
+    "isLast": true,
+    "offset": 4,
+    "size": 2,
+    "totalCount": 6
+   }
+  }
+ }
+}

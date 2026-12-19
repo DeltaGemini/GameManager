@@ -14,7 +14,7 @@ from .art.service import ArtService
 from .art.store import ArtStore
 from .config import Config
 from .db import Database
-from .importers import IMPORTERS
+from .importers import IMPORTERS, extra_defaults
 from .importers.base import Importer, ImporterError, ImportOptions
 from .library import Library
 from .metadata.igdb import IGDBClient
@@ -87,7 +87,8 @@ class SyncService:
         return key in self._running
 
     def sync(self, key: str) -> tuple[bool, str]:
-        opts = self.settings.integration(key)
+        extras = extra_defaults(key)
+        opts = self.settings.integration(key, extras)
         if not opts["enabled"]:
             return False, "This integration is switched off."
         with self._lock:
@@ -100,6 +101,7 @@ class SyncService:
                 ImportOptions(
                     wishlist=opts["wishlist"] and imp.supports_wishlist,
                     dlc=opts["dlc"],
+                    extras={name: opts[name] for name in extras},
                 )
             )
             if not opts["dlc"]:

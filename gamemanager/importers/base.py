@@ -57,10 +57,22 @@ class Credential:
     hint: str = ""
 
 
+@dataclass(frozen=True)
+class ExtraOption:
+    """An on/off choice of one importer's own, shown under "What to import"."""
+
+    name: str
+    label: str
+    hint: str
+    default: bool = False
+
+
 @dataclass
 class ImportOptions:
     wishlist: bool = True
     dlc: bool = True
+    # The importer's own choices (see Importer.extra_options), by name.
+    extras: dict[str, bool] = field(default_factory=dict)
 
 
 class Importer:
@@ -80,6 +92,8 @@ class Importer:
     unconfigured_status: ClassVar[str] = "setup"
     # Plain-language notes shown in Settings (what is unofficial, what may break).
     notes: ClassVar[tuple[str, ...]] = ()
+    # Its own on/off choices, kept with the wishlist and DLC choices.
+    extra_options: ClassVar[tuple[ExtraOption, ...]] = ()
 
     def __init__(self, config: Config, client: httpx.Client | None = None):
         self.config = config

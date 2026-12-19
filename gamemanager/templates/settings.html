@@ -168,6 +168,7 @@
           <label class="switch-row disabled"><span class="sr-text"><span class="sr-label">Owned games</span><span class="sr-hint">Always imported</span></span><input type="checkbox" class="switch" checked disabled></label>
           {{ toggle('wishlist', sel.opts.wishlist and sel.supports_wishlist, 'Wishlist', ('Rows marked wishlist in your list' if sel.setup == 'file' else 'Imported from your store wishlist') if sel.supports_wishlist else 'Not available from this source', disabled=not sel.supports_wishlist) }}
           {{ toggle('dlc', sel.opts.dlc, 'DLC and expansions', 'Imported and shown on game pages' if sel.supports_dlc else 'This source does not report owned DLC yet. DLC lists can still come from metadata.') }}
+          {% for x in sel.extras %}{{ toggle(x.name, x.on, x.label, x.hint) }}{% endfor %}
           {% endif %}
           <div class="actions"><button class="btn btn-secondary btn-small" type="submit">Save</button></div>
         </form>

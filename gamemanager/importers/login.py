@@ -41,7 +41,7 @@ def extract_code(pasted: str, field: str = "code") -> str | None:
         except ValueError:
             data = None
         if isinstance(data, dict):
-            for key in ("authorizationCode", "code", field):
+            for key in dict.fromkeys((field, "authorizationCode", "code")):
                 value = data.get(key)
                 if isinstance(value, str) and _CODE.match(value.strip()):
                     return value.strip()
@@ -69,6 +69,10 @@ class LoginImporter(Importer):
     paste_label: ClassVar[str] = "Paste the code here"
     # Used in messages: "Epic login", "GOG login".
     store_name: ClassVar[str] = ""
+    # The JSON key or address parameter the code is pasted under, if not "code".
+    code_field: ClassVar[str] = "code"
+    # What the pasted thing is called in messages.
+    code_name: ClassVar[str] = "code"
 
     @property
     def vault(self):
@@ -88,11 +92,11 @@ class LoginImporter(Importer):
     def complete_login(self, pasted: str) -> str:
         if not self.vault.available:
             raise ImporterError("GameManager has no data folder to keep the login in (check GM_DB_PATH).")
-        code = extract_code(pasted)
+        code = extract_code(pasted, self.code_field)
         if not code:
             raise ImporterError(
-                f"That doesn't look like a {self.store_name} code. Copy the whole code, or the whole "
-                "address from the browser, and paste it again.",
+                f"That doesn't look like a {self.store_name} {self.code_name}. Copy the whole "
+                f"{self.code_name}, or the whole address or page from the browser, and paste it again.",
                 auth=True,
             )
         tokens = self.exchange_code(code)

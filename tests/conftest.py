@@ -167,6 +167,116 @@ def gog_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+# Made-up PlayStation and Xbox logins. None of these are real.
+PSN_NPSSO = "FakeNpssoValueForTestsOnly000000000000000000000000000000000000AB"
+PSN_AUTH_CODE = "v3.FAKECODE"
+PSN_ACCESS = "fake-psn-access-token"
+PSN_ACCESS_2 = "fake-psn-access-token-renewed"
+PSN_REFRESH = "fake-psn-refresh-token"
+XBOX_CODE = "M.C000_FAKE.2.U.00000000-0000-0000-0000-000000000000"
+XBOX_ACCESS = "fake-ms-access-token"
+XBOX_REFRESH = "fake-ms-refresh-token"
+XBOX_USER_TOKEN = "fake-xbl-user-token"
+XBOX_XSTS = "fake-xsts-token"
+XBOX_UHS = "1234567890"
+XBOX_XUID = "2535400000000000"
+CONSOLE = {"psn_hash_changed": False, "xsts_error": 0, "psn_requests": []}
+
+
+def psn_handler(request: httpx.Request) -> httpx.Response:
+    host, path = request.url.host, request.url.path
+    CONSOLE["psn_requests"].append(str(request.url))
+    if host == "ca.account.sony.com" and path.endswith("/authorize"):
+        if request.headers.get("cookie") != f"npsso={PSN_NPSSO}":
+            return httpx.Response(
+                302, headers={"location": "com.scee.psxandroid.scecompcall://redirect/?error=login_required"}
+            )
+        return httpx.Response(
+            302,
+            headers={
+                "location": f"com.scee.psxandroid.scecompcall://redirect/?code={PSN_AUTH_CODE}&cid=fake"
+            },
+        )
+    if host == "ca.account.sony.com" and path.endswith("/token"):
+        if not request.headers.get("authorization", "").startswith("Basic "):
+            return httpx.Response(401, json={"error": "invalid_client"})
+        form = dict(httpx.QueryParams(request.content.decode()))
+        if form.get("grant_type") == "authorization_code" and form.get("code") == PSN_AUTH_CODE:
+            access = PSN_ACCESS
+        elif form.get("grant_type") == "refresh_token" and form.get("refresh_token") == PSN_REFRESH:
+            access = PSN_ACCESS_2
+        else:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        return httpx.Response(
+            200,
+            json={
+                "access_token": access,
+                "expires_in": 3599,
+                "refresh_token": PSN_REFRESH,
+                "refresh_token_expires_in": 5183999,
+                "id_token": "fake-id-token",
+                "token_type": "bearer",
+            },
+        )
+    if host == "web.np.playstation.com":
+        if request.headers.get("authorization") not in (f"Bearer {PSN_ACCESS}", f"Bearer {PSN_ACCESS_2}"):
+            return httpx.Response(401, json={"error": {"message": "Invalid token"}})
+        if CONSOLE["psn_hash_changed"]:
+            return httpx.Response(200, json={"errors": [{"message": "PersistedQueryNotFound"}]})
+        variables = json.loads(request.url.params.get("variables", "{}"))
+        page = 2 if variables.get("start", 0) >= 4 else 1
+        return httpx.Response(200, json=load_fixture(f"psn_purchased_page{page}.json"))
+    return httpx.Response(404)
+
+
+def xbox_handler(request: httpx.Request) -> httpx.Response:
+    host = request.url.host
+    if host == "login.live.com" and request.url.path == "/oauth20_token.srf":
+        form = dict(httpx.QueryParams(request.content.decode()))
+        good = (form.get("grant_type") == "authorization_code" and form.get("code") == XBOX_CODE) or (
+            form.get("grant_type") == "refresh_token" and form.get("refresh_token") == XBOX_REFRESH
+        )
+        if not good or not form.get("client_id"):
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        return httpx.Response(
+            200,
+            json={
+                "access_token": XBOX_ACCESS,
+                "expires_in": 3600,
+                "refresh_token": XBOX_REFRESH,
+                "user_id": "fake",
+                "token_type": "bearer",
+            },
+        )
+    if host == "user.auth.xboxlive.com":
+        body = json.loads(request.content)
+        if body["Properties"]["RpsTicket"] not in (f"t={XBOX_ACCESS}", f"d={XBOX_ACCESS}"):
+            return httpx.Response(400)
+        return httpx.Response(
+            200, json={"Token": XBOX_USER_TOKEN, "DisplayClaims": {"xui": [{"uhs": XBOX_UHS}]}}
+        )
+    if host == "xsts.auth.xboxlive.com":
+        body = json.loads(request.content)
+        if CONSOLE["xsts_error"]:
+            return httpx.Response(401, json={"Identity": "0", "XErr": CONSOLE["xsts_error"], "Message": ""})
+        if body["Properties"]["UserTokens"] != [XBOX_USER_TOKEN]:
+            return httpx.Response(401, json={"XErr": 2148916234})
+        return httpx.Response(
+            200,
+            json={
+                "Token": XBOX_XSTS,
+                "DisplayClaims": {"xui": [{"uhs": XBOX_UHS, "xid": XBOX_XUID, "gtg": "Fictional Player"}]},
+            },
+        )
+    if host == "titlehub.xboxlive.com":
+        if request.headers.get("authorization") != f"XBL3.0 x={XBOX_UHS};{XBOX_XSTS}":
+            return httpx.Response(401)
+        if f"xuid({XBOX_XUID})" not in request.url.path:
+            return httpx.Response(403)
+        return httpx.Response(200, json=load_fixture("xbox_titlehub.json"))
+    return httpx.Response(404)
+
+
 def picture(width: int = 1200, height: int = 1800, fmt: str = "JPEG") -> bytes:
     """A made-up picture: a flat colour."""
     from PIL import Image
@@ -198,6 +308,8 @@ PICTURE_HOSTS = (
     "images.gog-statics.com",
     "images.igdb.com",
     "cdn1.epicgames.com",
+    "image.api.playstation.com",
+    "store-images.s-microsoft.com",
 )
 
 
@@ -219,6 +331,15 @@ def mock_client() -> httpx.Client:
             return epic_handler(request)
         if request.url.host.endswith("gog.com"):
             return gog_handler(request)
+        if request.url.host in ("ca.account.sony.com", "web.np.playstation.com"):
+            return psn_handler(request)
+        if request.url.host in (
+            "login.live.com",
+            "user.auth.xboxlive.com",
+            "xsts.auth.xboxlive.com",
+            "titlehub.xboxlive.com",
+        ):
+            return xbox_handler(request)
         if request.url.host == "retromanager.test":
             return retro_handler(request)
         if request.url.host == "webpage.test":
@@ -238,6 +359,7 @@ def mock_client() -> httpx.Client:
 def reset_broken():
     for k in BROKEN:
         BROKEN[k] = False
+    CONSOLE.update(psn_hash_changed=False, xsts_error=0, psn_requests=[])
     PICTURE_REQUESTS.clear()
     yield
 

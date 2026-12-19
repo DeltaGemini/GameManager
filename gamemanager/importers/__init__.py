@@ -6,8 +6,10 @@ from .base import Importer, PlannedIntegration
 from .epic import EpicImporter
 from .files import EAImporter, SwitchImporter, UbisoftImporter
 from .gog import GOGImporter
+from .psn import PSNImporter
 from .retromanager import RetroManagerImporter
 from .steam import SteamImporter
+from .xbox import XboxImporter
 
 IMPORTERS: dict[str, type[Importer]] = {
     cls.key: cls
@@ -17,41 +19,23 @@ IMPORTERS: dict[str, type[Importer]] = {
         GOGImporter,
         UbisoftImporter,
         EAImporter,
+        PSNImporter,
+        XboxImporter,
         SwitchImporter,
         RetroManagerImporter,
     )
 }
 
-# Shown in the library filters and in Settings so the whole picture is visible.
-# Manual entries work for these today; automatic import is planned for phase 3
-# (see docs/phase3-console-importers.md).
-PLANNED: dict[str, PlannedIntegration] = {
-    p.key: p
-    for p in (
-        PlannedIntegration(
-            "psn",
-            "PlayStation",
-            "console",
-            "PS",
-            "#5C86E8",
-            "Planned for phase 3: purchased games from PlayStation Network (not PS Plus), "
-            "with a one-time sign-in from Settings.",
-            phase="Phase 3",
-        ),
-        PlannedIntegration(
-            "xbox",
-            "Xbox",
-            "console",
-            "XBOX",
-            "#6CC04A",
-            "Planned for phase 3: Xbox games you bought (not Game Pass), with a one-time "
-            "Microsoft sign-in from Settings.",
-            phase="Phase 3",
-        ),
-    )
-}
+# Shown in the library filters and in Settings but not built yet. None at the moment.
+PLANNED: dict[str, PlannedIntegration] = {}
 
 SOURCE_ORDER = ["steam", "epic", "gog", "ubi", "ea", "psn", "xbox", "switch", "retro"]
+
+
+def extra_defaults(key: str) -> dict[str, bool]:
+    """An importer's own on/off choices with their defaults (none for most)."""
+    cls = IMPORTERS.get(key)
+    return {o.name: o.default for o in cls.extra_options} if cls else {}
 
 
 def source_info(key: str) -> dict[str, str]:
@@ -64,4 +48,4 @@ def source_info(key: str) -> dict[str, str]:
     return {"key": key, "label": key.title(), "group": "pc", "short": key.upper()[:5], "color": "#C9CEDA"}
 
 
-__all__ = ["IMPORTERS", "PLANNED", "SOURCE_ORDER", "source_info", "Importer"]
+__all__ = ["IMPORTERS", "PLANNED", "SOURCE_ORDER", "extra_defaults", "source_info", "Importer"]

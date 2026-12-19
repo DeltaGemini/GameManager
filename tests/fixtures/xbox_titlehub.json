@@ -1,0 +1,258 @@
+{
+ "xuid": "2535400000000000",
+ "titles": [
+  {
+   "titleId": "100001",
+   "pfn": null,
+   "name": "Skyline Sprint: Definitive Edition",
+   "type": "Game",
+   "devices": [
+    "XboxSeries",
+    "XboxOne"
+   ],
+   "displayImage": "http://store-images.s-microsoft.com/image/apps.fake100001",
+   "mediaItemType": "Application",
+   "productId": "9ABCDEFGHJ01",
+   "gamePass": {
+    "isGamePass": false
+   },
+   "images": [
+    {
+     "url": "http://store-images.s-microsoft.com/image/apps.box100001",
+     "type": "BoxArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.hero100001",
+     "type": "SuperHeroArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.shot100001",
+     "type": "Screenshot"
+    }
+   ],
+   "titleHistory": {
+    "lastTimePlayed": "2026-01-01T00:00:00Z",
+    "visible": true
+   },
+   "detail": {
+    "description": "A made-up game for tests.",
+    "shortDescription": "Skyline Sprint: Definitive Edition is a made-up game.",
+    "developerName": "Fictional Studio",
+    "publisherName": "Fictional Publisher",
+    "genres": [
+     "Racing",
+     "Arcade"
+    ],
+    "releaseDate": "2021-05-04T00:00:00Z"
+   }
+  },
+  {
+   "titleId": "100002",
+   "pfn": null,
+   "name": "Granite Run",
+   "type": "Game",
+   "devices": [
+    "XboxOne"
+   ],
+   "displayImage": "http://store-images.s-microsoft.com/image/apps.fake100002",
+   "mediaItemType": "Application",
+   "productId": "9ABCDEFGHJ02",
+   "gamePass": {
+    "isGamePass": false
+   },
+   "images": [
+    {
+     "url": "http://store-images.s-microsoft.com/image/apps.box100002",
+     "type": "BoxArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.hero100002",
+     "type": "SuperHeroArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.shot100002",
+     "type": "Screenshot"
+    }
+   ],
+   "titleHistory": {
+    "lastTimePlayed": "2026-01-01T00:00:00Z",
+    "visible": true
+   },
+   "detail": {
+    "description": "A made-up game for tests.",
+    "shortDescription": "Granite Run is a made-up game.",
+    "developerName": "Fictional Studio",
+    "publisherName": "Fictional Publisher",
+    "genres": [
+     "Racing",
+     "Arcade"
+    ],
+    "releaseDate": "2021-05-04T00:00:00Z"
+   }
+  },
+  {
+   "titleId": "100003",
+   "pfn": null,
+   "name": "Nimbus Tactics",
+   "type": "Game",
+   "devices": [
+    "XboxSeries",
+    "PC"
+   ],
+   "displayImage": "http://store-images.s-microsoft.com/image/apps.fake100003",
+   "mediaItemType": "Application",
+   "productId": "9ABCDEFGHJ03",
+   "gamePass": {
+    "isGamePass": true
+   },
+   "images": [
+    {
+     "url": "http://store-images.s-microsoft.com/image/apps.box100003",
+     "type": "BoxArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.hero100003",
+     "type": "SuperHeroArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.shot100003",
+     "type": "Screenshot"
+    }
+   ],
+   "titleHistory": {
+    "lastTimePlayed": "2026-01-01T00:00:00Z",
+    "visible": true
+   },
+   "detail": {
+    "description": "A made-up game for tests.",
+    "shortDescription": "Nimbus Tactics is a made-up game.",
+    "developerName": "Fictional Studio",
+    "publisherName": "Fictional Publisher",
+    "genres": [
+     "Racing",
+     "Arcade"
+    ],
+    "releaseDate": "2021-05-04T00:00:00Z"
+   }
+  },
+  {
+   "titleId": "100004",
+   "pfn": null,
+   "name": "Media Player Plus",
+   "type": "App",
+   "devices": [
+    "XboxOne"
+   ],
+   "displayImage": "http://store-images.s-microsoft.com/image/apps.fake100004",
+   "mediaItemType": "Application",
+   "productId": "9ABCDEFGHJ04",
+   "gamePass": {
+    "isGamePass": false
+   },
+   "images": [
+    {
+     "url": "http://store-images.s-microsoft.com/image/apps.box100004",
+     "type": "BoxArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.hero100004",
+     "type": "SuperHeroArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.shot100004",
+     "type": "Screenshot"
+    }
+   ],
+   "titleHistory": {
+    "lastTimePlayed": "2026-01-01T00:00:00Z",
+    "visible": true
+   },
+   "detail": {
+    "description": "A made-up game for tests.",
+    "shortDescription": "Media Player Plus is a made-up game.",
+    "developerName": "Fictional Studio",
+    "publisherName": "Fictional Publisher",
+    "genres": [
+     "Racing",
+     "Arcade"
+    ],
+    "releaseDate": "2021-05-04T00:00:00Z"
+   }
+  },
+  {
+   "titleId": "100005",
+   "pfn": null,
+   "name": "Phone Puzzle",
+   "type": "Game",
+   "devices": [
+    "Mobile"
+   ],
+   "displayImage": "http://store-images.s-microsoft.com/image/apps.fake100005",
+   "mediaItemType": "Application",
+   "productId": "9ABCDEFGHJ05",
+   "gamePass": {
+    "isGamePass": false
+   },
+   "images": [
+    {
+     "url": "http://store-images.s-microsoft.com/image/apps.box100005",
+     "type": "BoxArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.hero100005",
+     "type": "SuperHeroArt"
+    },
+    {
+     "url": "https://store-images.s-microsoft.com/image/apps.shot100005",
+     "type": "Screenshot"
+    }
+   ],
+   "titleHistory": {
+    "lastTimePlayed": "2026-01-01T00:00:00Z",
+    "visible": true
+   },
+   "detail": {
+    "description": "A made-up game for tests.",
+    "shortDescription": "Phone Puzzle is a made-up game.",
+    "developerName": "Fictional Studio",
+    "publisherName": "Fictional Publisher",
+    "genres": [
+     "Racing",
+     "Arcade"
+    ],
+    "releaseDate": "2021-05-04T00:00:00Z"
+   }
+  },
+  {
+   "titleId": "100006",
+   "pfn": null,
+   "name": "Arcade Classic 360",
+   "type": "Game",
+   "devices": [
+    "Xbox360"
+   ],
+   "displayImage": "http://store-images.s-microsoft.com/image/apps.fake100006",
+   "mediaItemType": "Application",
+   "productId": null,
+   "gamePass": {
+    "isGamePass": false
+   },
+   "images": [],
+   "titleHistory": {
+    "lastTimePlayed": "2026-01-01T00:00:00Z",
+    "visible": true
+   },
+   "detail": {
+    "description": "A made-up game for tests.",
+    "shortDescription": "Arcade Classic 360 is a made-up game.",
+    "developerName": "Fictional Studio",
+    "publisherName": "Fictional Publisher",
+    "genres": [
+     "Racing",
+     "Arcade"
+    ],
+    "releaseDate": "2021-05-04T00:00:00Z"
+   }
+  }
+ ]
+}

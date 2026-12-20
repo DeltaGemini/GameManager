@@ -609,7 +609,7 @@ class ArtService:
         """Use another IGDB game's pictures (a match picked by hand)."""
         self.db.execute(
             "UPDATE games SET igdb_id = ?, igdb_images = ?, metadata_at = datetime('now'), "
-            "art_checked_at = NULL WHERE id = ?",
+            "meta_version = NULL, art_checked_at = NULL WHERE id = ?",
             (
                 metadata.igdb_id,
                 json.dumps(metadata.images, sort_keys=True) if metadata.images else None,

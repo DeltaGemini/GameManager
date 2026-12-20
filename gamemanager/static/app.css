@@ -299,6 +299,12 @@ html.col-dragging, html.col-dragging * { cursor: col-resize !important; user-sel
 .game-list-toolbar .search .filter-input { width: 100%; padding-right: 34px; }
 .game-list-toolbar .search kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .game-list-toolbar select { flex: 0 1 auto; max-width: 13rem; }
+.toolbar-filters { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; order: 10; }
+.toolbar-filters label { display: flex; flex: 0 1 auto; min-width: 0; }
+.toolbar-filters select { max-width: 12rem; }
+.toolbar-filters select.on { border-color: var(--accent-pink); color: var(--text-primary); font-weight: 700; }
+.gd-genres, .gd-similar { display: flex; flex-wrap: wrap; gap: 6px; }
+.gd-genres .gd-chip { text-decoration: none; }
 .view-switch { display: inline-flex; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; }
 .view-switch a { padding: 5px 10px; font-size: 0.86rem; text-decoration: none; color: var(--text-secondary); background: var(--bg-tertiary); }
 .view-switch a + a { border-left: 1px solid var(--border-color); }

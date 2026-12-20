@@ -31,7 +31,18 @@ from .importers import IMPORTERS, PLANNED, SOURCE_ORDER, extra_defaults, source_
 from .importers.base import Credential, ImporterError
 from .importers.files import TEMPLATE_CSV, FileImporter, ListError, parse_list
 from .importers.login import LoginImporter
-from .library import MANUAL_PREFIX, PLAY_STATUS_KEYS, PLAY_STATUSES, Game, hours
+from .library import (
+    DECADE_KEYS,
+    DECADES,
+    MANUAL_PREFIX,
+    PLAY_STATUS_KEYS,
+    PLAY_STATUSES,
+    RATING_KEYS,
+    RATINGS,
+    Game,
+    day,
+    hours,
+)
 from .matching import loose_key, strict_key
 from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .metadata.igdb import to_metadata
@@ -181,6 +192,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     templates.env.globals.update(store_icon=store_icon, shop_icon=shop_icon, icon_href=ICON_SPRITE)
     templates.env.filters["when"] = lambda value: when(value, schedule_zone(settings))
     templates.env.filters["hours"] = hours
+    templates.env.filters["day"] = day
     app.state.service = service
 
     # ----------------------------------------------------------- helpers
@@ -330,6 +342,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "links": links,
             "parent": parent,
             "parent_href": back(parent.id) if parent else "",
+            "similar": similar_view(g, back),
+            "igdb_on": bool(settings.get("metadata_enabled")) and service.igdb().is_configured(),
             "dlc": lib.dlc_for(g.id) if show_dlc else [],
             "dlc_quiet": [source_info(s)["label"] for s in lib.dlc_quiet_sources(g)] if show_dlc else [],
             "dlc_reporting": [source_info(s)["label"] for s in lib.dlc_reporting_sources(g)]
@@ -345,6 +359,18 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "play_statuses": PLAY_STATUSES,
             "all_collections": lib.collections(),
         }
+
+    def similar_view(g: Game, back: Callable[[int], str]) -> list[dict]:
+        """IGDB's similar games: a link to the game in your library, else to "Do I own it?"."""
+        mine = lib.by_igdb_ids([i for i, _ in g.similar])
+        return [
+            {
+                "name": name,
+                "href": back(mine[i]) if i in mine else "/check?" + urlencode({"q": name}),
+                "mine": i in mine,
+            }
+            for i, name in g.similar
+        ]
 
     def alert_view(g: Game) -> dict:
         a = service.price_alerts.get(g.id)
@@ -541,8 +567,14 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         n: int = PAGE,
         status: str = "",
         col: int | None = None,
+        genre: str = "",
+        decade: str = "",
+        rating: int = 0,
     ) -> HTMLResponse:
         src = src or []
+        decade = decade if decade in DECADE_KEYS else ""
+        rating = rating if rating in RATING_KEYS else 0
+        genre = genre.strip()[:60]
         view = view if view in VIEWS else "list"
         status = status if status in PLAY_STATUS_KEYS or status in ("none", "unplayed") else ""
         cols = lib.collections()
@@ -550,7 +582,17 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             col = None
         games = lib.all_games()
         shown = lib.search(
-            games, q=q, own=own, group=group, sources=src, sort=sort, status=status, collection=col
+            games,
+            q=q,
+            own=own,
+            group=group,
+            sources=src,
+            sort=sort,
+            status=status,
+            collection=col,
+            genre=genre,
+            decade=decade,
+            rating=rating,
         )
         # A big library is drawn a page at a time; "Show more" adds the next page.
         # The chosen game is always in what is drawn, so its row stays highlighted.
@@ -575,6 +617,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "n": n,
                 "status": status,
                 "col": col,
+                "genre": genre,
+                "decade": decade,
+                "rating": rating or None,
             }
             if set(change) - {"game", "view", "n"}:
                 params["n"] = PAGE  # other filters: start again at the top
@@ -651,11 +696,28 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 {**c, "on": c["id"] == col, "href": link(col=None if c["id"] == col else c["id"])}
                 for c in cols
             ],
+            genre=genre,
+            decade=decade,
+            rating=rating,
+            genre_options=lib.genre_counts(games),
+            decade_options=DECADES,
+            rating_options=RATINGS,
+            has_ratings=any(g.rating is not None for g in games),
             all_sources_href=link(src=[]),
             list_href=link(view="list", game=selected.id if selected else None),
             covers_href=link(view="covers", game=selected.id if selected else None),
             close_href=link(),
-            has_filters=bool(q or src or group != "all" or own != "owned" or status or col is not None),
+            has_filters=bool(
+                q
+                or src
+                or group != "all"
+                or own != "owned"
+                or status
+                or col is not None
+                or genre
+                or decade
+                or rating
+            ),
             empty_library=not games,
             **ctx,
         )
@@ -673,11 +735,29 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         n: int = PAGE,
         status: str = "",
         col: int | None = None,
+        genre: str = "",
+        decade: str = "",
+        rating: str = "",
     ):
         selected = lib.get(game) if game is not None else None
         if selected is not None and not selected.entries:
             selected = None
-        return library_page(request, q, own, group, src, sort, view, selected, n, status, col)
+        return library_page(
+            request,
+            q,
+            own,
+            group,
+            src,
+            sort,
+            view,
+            selected,
+            n,
+            status,
+            col,
+            genre,
+            decade,
+            int(rating) if rating.isdigit() else 0,
+        )
 
     @app.get("/game/{game_id}", response_class=HTMLResponse)
     def game_page(request: Request, game_id: int):

@@ -94,7 +94,7 @@ to each store page and to the matching RetroManager entry, and answers
 | Xbox | Automatic, **unofficial** | One-time Microsoft sign-in from Settings; your Xbox title history, Game Pass games left out by default |
 | Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG, Epic, Nintendo and RetroManager, kept on the server; pick any game's pictures by hand |
 | SteamGridDB art | Optional, off until a key is entered | Community covers, banners and logos for games nothing else has |
-| IGDB metadata | Automatic, off by default | Fills what the stores don't have; DLC lists |
+| IGDB metadata | Automatic, off by default | Fills what the stores don't have; release dates, genres, ratings, similar games, DLC lists |
 
 Subscription libraries (Game Pass, PS Plus and similar) are not imported.
 Only games you bought (free games you claimed on Epic or GOG count as yours).

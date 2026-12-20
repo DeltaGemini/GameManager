@@ -31,12 +31,14 @@
           <dt>Status</dt><dd class="strong {% if g.owned %}txt-ok{% else %}txt-accent{% endif %}">{% if g.owned %}Owned {% if g.owned_sources|length > 1 %}{{ g.owned_sources|length }} times{% else %}once{% endif %}{% else %}Wishlist{% endif %}</dd>
           {% if g.play_status %}<dt>Playing</dt><dd>{{ (play_statuses|selectattr(0, 'equalto', g.play_status)|first)[1] }}</dd>{% endif %}
           {% if g.playtime_known %}<dt>Time played</dt><dd>{{ g.playtime|hours }}{% if g.last_played %}<span class="gd-note"> · last {{ g.last_played|when }}</span>{% endif %}</dd>{% endif %}
-          <dt>Released</dt><dd>{{ g.year or 'Unknown' }}</dd>
+          <dt>Released</dt><dd>{% if g.release_date %}{{ g.release_date|day }}{% else %}{{ g.year or 'Unknown' }}{% endif %}</dd>
           <dt>Developer</dt><dd>{{ g.developer or 'Unknown' }}</dd>
-          {% if g.genre %}<dt>Genre</dt><dd>{{ g.genre }}</dd>{% endif %}
+          {% if g.genres %}<dt>{{ 'Genres' if g.genres|length > 1 else 'Genre' }}</dt><dd class="gd-genres">{% for x in g.genres %}<a class="gd-chip" href="/?{{ {'genre': x}|urlencode }}" title="Every game in {{ x }}">{{ x }}</a>{% endfor %}</dd>{% endif %}
+          {% if g.rating is not none %}<dt>Rating</dt><dd><span class="strong">{{ g.rating|round|int }}</span><span class="gd-note"> / 100{% if g.rating_count %} · {{ '{:,}'.format(g.rating_count) }} rating{{ 's' if g.rating_count != 1 }}{% endif %} · IGDB</span></dd>{% endif %}
           {% if g.system %}<dt>System</dt><dd>{{ g.system }}</dd>{% endif %}
         </dl>
         {% if g.description %}<p class="gd-desc">{{ g.description }}</p>{% endif %}
+        {% if not igdb_on and g.kind == 'game' and g.rating is none and not g.similar %}<p class="gd-note">Release dates, genres, ratings and similar games come from IGDB. <a href="/settings?i=meta">Turn it on in Settings</a> to see them.</p>{% endif %}
         <p class="gd-note gd-credit">{% if g.art_credits %}Pictures from {{ g.art_credits|join(', ') }}. {% endif %}<a href="/game/{{ g.id }}/art">Change pictures</a></p>
       </div>
     </div>
@@ -106,6 +108,14 @@
             {% if not x.sources and (x.by_hand or dlc_quiet) %}<form method="post" action="/game/{{ g.id }}/dlc"><input type="hidden" name="name" value="{{ x.name }}"><input type="hidden" name="owned" value="{{ '' if x.by_hand else '1' }}"><button class="btn btn-secondary btn-small" type="submit">{% if x.by_hand %}Undo{% else %}I own it{% endif %}</button></form>{% endif %}</span>
           </div>
           {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      {% if similar %}
+      <details class="gd-section" open>
+        <summary><span class="gd-section-title">Similar games</span><span class="gd-section-summary">{{ similar|selectattr('mine')|list|length }} of {{ similar|length }} in your library · IGDB</span></summary>
+        <div class="gd-section-body gd-similar">
+          {% for x in similar %}<a class="gd-chip{% if x.mine %} on{% endif %}" href="{{ x.href }}" title="{% if x.mine %}Open it in your library{% else %}Do I own it? Search for it{% endif %}">{{ x.name }}</a>{% endfor %}
         </div>
       </details>
       {% endif %}

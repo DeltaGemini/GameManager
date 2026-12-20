@@ -81,11 +81,35 @@
           <select name="sort" data-autosubmit>
             <option value="title"{% if sort == 'title' %} selected{% endif %}>Sort: Title A to Z</option>
             <option value="year"{% if sort == 'year' %} selected{% endif %}>Sort: Newest release</option>
+            <option value="oldest"{% if sort == 'oldest' %} selected{% endif %}>Sort: Oldest release</option>
+            <option value="rating"{% if sort == 'rating' %} selected{% endif %}>Sort: Highest rated</option>
             <option value="sources"{% if sort == 'sources' %} selected{% endif %}>Sort: Most copies owned</option>
             <option value="played"{% if sort == 'played' %} selected{% endif %}>Sort: Most played</option>
           </select>
         </label>
         <button class="btn btn-secondary btn-small" type="submit">Search</button>
+        <span class="toolbar-filters" role="group" aria-label="Genre, release and rating">
+          <label><span class="sr-only">Genre</span>
+            <select name="genre" data-autosubmit{% if genre %} class="on"{% endif %}>
+              <option value="">Genre: Any</option>
+              {% for name, n in genre_options %}<option value="{{ name }}"{% if genre|lower == name|lower %} selected{% endif %}>{{ name }} ({{ n }})</option>{% endfor %}
+              {% if genre and genre|lower not in genre_options|map('first')|map('lower')|list %}<option value="{{ genre }}" selected>{{ genre }} (0)</option>{% endif %}
+            </select>
+          </label>
+          <label><span class="sr-only">Released</span>
+            <select name="decade" data-autosubmit{% if decade %} class="on"{% endif %}>
+              <option value="">Released: Any</option>
+              {% for k, label in decade_options %}<option value="{{ k }}"{% if decade == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              <option value="unknown"{% if decade == 'unknown' %} selected{% endif %}>Year not known</option>
+            </select>
+          </label>
+          <label><span class="sr-only">Rating</span>
+            <select name="rating" data-autosubmit{% if rating %} class="on"{% endif %}{% if not has_ratings and not rating %} title="Ratings come from IGDB. Turn it on in Settings."{% endif %}>
+              <option value="">Rating: Any</option>
+              {% for k, label in rating_options %}<option value="{{ k }}"{% if rating == k %} selected{% endif %}>Rated {{ label }}</option>{% endfor %}
+            </select>
+          </label>
+        </span>
         <a class="btn btn-secondary btn-small" href="/pick" title="What should I play? One of your games, picked at random">🎲 Pick for me</a>
         {% if own != 'owned' and summary.wish %}<button class="btn btn-secondary btn-small wish-prices" type="submit" form="wish-prices"{% if prices_running %} disabled{% endif %}>{% if prices_running %}Checking prices…{% else %}Check wishlist prices{% endif %}</button>{% endif %}
       </form>

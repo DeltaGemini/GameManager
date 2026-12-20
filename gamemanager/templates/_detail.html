@@ -1,5 +1,5 @@
 {# The chosen game, laid out as RetroManager's Game Details panel #}
-{% from "_macros.html" import linux_badge, src_icon with context %}
+{% from "_macros.html" import chips, linux_badge, src_icon with context %}
 <article class="gd" aria-labelledby="gd-title">
   {% set hero = g.picture('hero') %}{% set logo = g.picture('logo') %}
   {% if hero %}
@@ -15,7 +15,7 @@
         <h2 class="gd-title" id="gd-title">{{ g.title }}</h2>
         <div class="gd-sub">
           <span>{{ (g.genre or ('DLC' if g.kind == 'dlc' else 'Game')) }}{% if g.system %} · {{ g.system }}{% endif %}</span>
-          {% for s in g.sources %}{{ badge(s) }}{% endfor %}
+          {{ chips(g.chips) }}
         </div>
       </div>
       <div class="gd-actions">

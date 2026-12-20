@@ -317,7 +317,12 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         for g in lib.all_games():
             k = loose_key(g.title) or strict_key(g.title)
             if k in wanted and (k not in out or (g.owned and not out[k]["owned"])):
-                where = ", ".join(source_info(s)["label"] for s in g.sources)
+                where = ", ".join(
+                    dict.fromkeys(
+                        c["text"] if c["text"].startswith("RM - ") else source_info(c["key"])["label"]
+                        for c in g.chips
+                    )
+                )
                 out[k] = {"id": g.id, "owned": g.owned, "where": where}
         return out
 
@@ -912,8 +917,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     def check_payload(q: str) -> dict:
         hits, suggest = lib.check(q)
 
-        def names(sources: list[str]) -> list[str]:
-            return [source_info(s)["label"] for s in sources]
+        def names(g) -> list[str]:
+            out = []
+            for c in g.owned_chips if g.owned else g.chips:
+                label = c["text"] if c["text"].startswith("RM - ") else source_info(c["key"])["label"]
+                if label not in out:
+                    out.append(label)
+            return out
 
         return {
             "query": q,
@@ -922,7 +932,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                     "id": g.id,
                     "title": g.title,
                     "owned": g.owned,
-                    "sources": names(g.owned_sources if g.owned else g.sources),
+                    "sources": names(g),
                     "copies": len(g.owned_sources),
                 }
                 for g in hits

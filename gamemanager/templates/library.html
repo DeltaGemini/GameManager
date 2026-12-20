@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, cover, icon, linux_badge, source_tile with context %}
+{% from "_macros.html" import badge, chips, cover, icon, linux_badge, source_tile with context %}
 {% block title %}{% if g %}{{ g.title }} · {% else %}Library · {% endif %}GameManager{% endblock %}
 {% block shell_class %}shell shell-library{% endblock %}
 {% block subbar %}
@@ -147,7 +147,7 @@
           {% if t.game.wishlist_only %}<span class="game-flag wish">{{ t.price.split(' on ')[0] if t.price else 'WISHLIST' }}</span>{% elif t.copies > 1 %}<span class="game-flag">x{{ t.copies }}</span>{% endif %}
         </div>
         <div class="cover-title">{{ t.game.title }}</div>
-        <div class="badges">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.linux %}{{ linux_badge(t.linux) }}{% endif %}</div>
+        <div class="badges">{{ chips(t.game.chips) }}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.linux %}{{ linux_badge(t.linux) }}{% endif %}</div>
       </a>
       {% endfor %}
     </div>
@@ -162,7 +162,7 @@
           <span class="game-text">
             <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
             <span class="game-sub">{{ t.sub }}</span>
-            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.linux %}{{ linux_badge(t.linux) }}{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.playtime %}<span class="badge" title="Time played on Steam and PlayStation">{{ t.game.playtime|hours }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
+            <span class="badges game-tags">{{ chips(t.game.chips) }}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.linux %}{{ linux_badge(t.linux) }}{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.playtime %}<span class="badge" title="Time played on Steam and PlayStation">{{ t.game.playtime|hours }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
           </span>
           {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag" title="Owned {{ t.copies }} times">x{{ t.copies }}</span>{% endif %}
         </span>

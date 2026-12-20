@@ -54,6 +54,47 @@ def base_address(raw: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+# EmulationStation system ids whose usual short name differs from the id upper-cased.
+SYSTEM_SHORT = {
+    "megadrive": "MD",
+    "genesis": "MD",
+    "mastersystem": "SMS",
+    "gamegear": "GG",
+    "pcengine": "PCE",
+    "tg16": "PCE",
+    "psx": "PSX",
+    "atari2600": "A2600",
+    "atari7800": "A7800",
+    "atarilynx": "LYNX",
+    "neogeo": "NEO GEO",
+    "virtualboy": "VB",
+    "wonderswan": "WS",
+    "wonderswancolor": "WSC",
+    "gameandwatch": "G&W",
+    "famicom": "NES",
+    "sfc": "SNES",
+    "segacd": "MCD",
+    "sega32x": "32X",
+    "dreamcast": "DC",
+    "gamecube": "GC",
+    "ngc": "GC",
+    "psvita": "VITA",
+}
+
+
+def system_short(system_id: str) -> str:
+    """A short, upper-case name for a RetroManager system id (gba -> GBA, megadrive -> MD).
+    RetroManager's API only gives the id and a full name, so unknown ids are just upper-cased."""
+    key = (system_id or "").strip().lower()
+    return SYSTEM_SHORT.get(key) or key.upper()
+
+
+def entry_system(external_id: str) -> str:
+    """The system id in a RetroManager entry's external id (``gba/Some Game.gba``), or ""."""
+    head, sep, _ = (external_id or "").partition("/")
+    return head if sep else ""
+
+
 def redirected(status: int) -> ImporterError:
     return ImporterError(
         f"That address redirects elsewhere (HTTP {status}). Check http versus https and the port. {ADDRESS_HELP}"

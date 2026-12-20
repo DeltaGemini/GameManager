@@ -102,6 +102,35 @@ class Game:
                 seen.append(e["source"])
         return sorted(seen, key=lambda s: SOURCE_ORDER.index(s) if s in SOURCE_ORDER else 99)
 
+    def _chips(self, owned_only: bool) -> list[dict[str, str]]:
+        """One chip per source, except RetroManager: one per system ("RM - GBA"), so a game
+        on two systems shows two. An entry saved before systems were kept has no system and
+        gets the plain RetroManager chip until the next sync."""
+        from .importers.retromanager import entry_system, system_short
+
+        out: list[dict[str, str]] = []
+        for s in self.sources:
+            ents = [
+                e for e in self.entries if e["source"] == s and (not owned_only or e["status"] == "owned")
+            ]
+            if not ents:
+                continue
+            if s != "retro":
+                out.append({"key": s, "text": source_info(s)["short"]})
+                continue
+            shorts = sorted({system_short(entry_system(e["external_id"])) for e in ents} - {""})
+            for short in shorts or [""]:
+                out.append({"key": s, "text": f"RM - {short}" if short else source_info(s)["short"]})
+        return out
+
+    @property
+    def chips(self) -> list[dict[str, str]]:
+        return self._chips(False)
+
+    @property
+    def owned_chips(self) -> list[dict[str, str]]:
+        return self._chips(True)
+
     @property
     def owned_sources(self) -> list[str]:
         return [

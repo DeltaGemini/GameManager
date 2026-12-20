@@ -250,8 +250,16 @@ def xbox_handler(request: httpx.Request) -> httpx.Response:
         good = (form.get("grant_type") == "authorization_code" and form.get("code") == XBOX_CODE) or (
             form.get("grant_type") == "refresh_token" and form.get("refresh_token") == XBOX_REFRESH
         )
+        if form.get("grant_type") == "refresh_token" and "xbox_refresh_forms" in CONSOLE:
+            CONSOLE["xbox_refresh_forms"].append(form)
         if not good or not form.get("client_id"):
-            return httpx.Response(400, json={"error": "invalid_grant"})
+            return httpx.Response(
+                400,
+                json={
+                    "error": "invalid_grant",
+                    "error_description": "The provided value for the 'code' parameter is not valid.",
+                },
+            )
         return httpx.Response(
             200,
             json={
@@ -447,6 +455,7 @@ def reset_broken():
     for k in BROKEN:
         BROKEN[k] = False
     CONSOLE.update(psn_hash_changed=False, xsts_error=0, psn_requests=[], psn_played_broken=False)
+    CONSOLE.pop("xbox_refresh_forms", None)
     PICTURE_REQUESTS.clear()
     RETRO_MEDIA.clear()
     NINTENDO_SEARCHES.clear()

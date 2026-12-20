@@ -54,11 +54,16 @@ Microsoft account can read is its **title history** (`titlehub.xboxlive.com`).
 **Sign-in** (as the Xbox app and open-source Xbox Live libraries do):
 
 1. Settings links to `login.live.com/oauth20_authorize.srf` with the Xbox app's
-   public client ID and scope `service::user.auth.xboxlive.com::MBI_SSL`. The
-   browser lands on `login.live.com/oauth20_desktop.srf?code=...`; the user
-   pastes that address, as for GOG.
-2. The server swaps the code for a Microsoft login at `oauth20_token.srf` and
-   keeps it (access and refresh tokens only).
+   public client ID, scope `service::user.auth.xboxlive.com::MBI_SSL` and
+   `response_type=token` (as XboxReplay's xboxlive-auth does). The browser
+   lands on `login.live.com/oauth20_desktop.srf#access_token=...&refresh_token=...`;
+   the user pastes that address. (Asking this client for a `code` was the
+   first design; Microsoft refused those codes at the token endpoint.)
+2. The server checks the new login with Xbox Live before keeping it (access
+   and refresh tokens only), and refreshes it at `oauth20_token.srf`. A pasted
+   `?code=` address (own Entra app) is still swapped there. Microsoft's
+   `error` / `error_description` and XSTS `XErr` are shown in Settings and
+   logged, with anything token-like cut out.
 3. Each sync makes an Xbox Live user token (`RpsTicket` `t=<token>`) and an XSTS
    token for `http://xboxlive.com`. Neither is stored. XSTS `XErr` codes (no
    Xbox profile, child account, country) get plain messages.

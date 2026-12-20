@@ -1138,8 +1138,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     def connect(key: str, code: str = Form("")):
         imp = importer_or_404(key, LoginImporter)
         try:
-            msg = imp.complete_login(code[:4096])
+            msg = imp.complete_login(code[:16384])
         except ImporterError as exc:
+            log.warning("Connecting %s failed: %s", key, exc)
             return redirect("/settings", str(exc), i=key)
         service.mark(key, "never", None)
         if settings.integration(key)["enabled"]:

@@ -10,7 +10,7 @@ import pytest
 
 from gamemanager.importers.base import ImporterError, ImportOptions
 from gamemanager.importers.login import extract_code
-from gamemanager.importers.xbox import title_images
+from gamemanager.importers.xbox import safe_reason, title_images, tokens_from_address
 
 from . import conftest
 from .conftest import (
@@ -49,8 +49,20 @@ def connect_psn(client, paste=None):
     return client.post("/settings/connect/psn", data={"code": paste}, follow_redirects=True)
 
 
-def connect_xbox(client):
-    url = f"https://login.live.com/oauth20_desktop.srf?code={XBOX_CODE}&lc=2057"
+def token_address(access=XBOX_ACCESS, refresh=XBOX_REFRESH):
+    # What the Xbox app's client lands on: tokens after #, not a code.
+    url = (
+        "https://login.live.com/oauth20_desktop.srf?lc=2057#access_token="
+        f"{access}&token_type=bearer&expires_in=86400"
+        "&scope=service::user.auth.xboxlive.com::MBI_SSL"
+    )
+    if refresh:
+        url += f"&refresh_token={refresh}"
+    return url + "&user_id=fake"
+
+
+def connect_xbox(client, url=None):
+    url = url or token_address()
     return client.post("/settings/connect/xbox", data={"code": url}, follow_redirects=True)
 
 
@@ -157,6 +169,8 @@ def test_xbox_settings_offer_sign_in(client):
     page = client.get("/settings?i=xbox").text
     assert "Open Microsoft sign-in" in page
     assert "https://login.live.com/oauth20_authorize.srf?client_id=000000004C12AE6F" in page
+    assert "response_type=token" in page and "response_type=code" not in page
+    assert "access_token=" in page
     assert "Include Game Pass games" in page
     assert "title history" in page
 
@@ -203,14 +217,81 @@ def test_xbox_merges_with_steam(client, service):
     assert set(sprint.owned_sources) == {"steam", "xbox"}
 
 
-def test_xbox_bad_code(client, service):
+def test_xbox_bad_code_shows_microsofts_reason(client, service, caplog):
+    caplog.set_level(logging.WARNING)
     r = client.post(
         "/settings/connect/xbox",
         data={"code": "https://login.live.com/oauth20_desktop.srf?code=M.WRONG-CODE"},
         follow_redirects=True,
     )
     assert "accept that code" in r.text
+    assert "invalid_grant" in r.text and "is not valid" in r.text
+    assert "invalid_grant" in caplog.text and "M.WRONG-CODE" not in caplog.text
     assert not token_file(service, "xbox").exists()
+
+
+def test_xbox_code_address_still_works(client, service):
+    r = connect_xbox(client, f"https://login.live.com/oauth20_desktop.srf?code={XBOX_CODE}&lc=2057")
+    assert "Connected to Xbox" in r.text
+    assert json.loads(token_file(service, "xbox").read_text())["refresh_token"] == XBOX_REFRESH
+
+
+def test_xbox_token_refused_by_xbox_live_keeps_old_login(client, service, caplog):
+    caplog.set_level(logging.WARNING)
+    connect_xbox(client)
+    r = connect_xbox(client, token_address(access="fake-wrong-access"))
+    assert "Xbox Live refused" in r.text and "Connected to Xbox" not in r.text
+    assert json.loads(token_file(service, "xbox").read_text())["access_token"] == XBOX_ACCESS
+    assert "fake-wrong-access" not in caplog.text and "Connecting xbox failed" in caplog.text
+
+
+def test_xbox_without_refresh_token_warns(client, service):
+    r = connect_xbox(client, token_address(refresh=None))
+    assert "Connected to Xbox" in r.text and "connect again in about a day" in r.text
+
+
+def test_xbox_sign_in_error_address(client, service):
+    r = connect_xbox(
+        client,
+        "https://login.live.com/oauth20_desktop.srf?error=access_denied"
+        "&error_description=The+user+has+denied+access.&lc=2057",
+    )
+    assert "access_denied" in r.text and "denied access" in r.text
+    assert not token_file(service, "xbox").exists()
+
+
+def test_xbox_truncated_address(client, service):
+    r = connect_xbox(client, "https://login.live.com/oauth20_desktop.srf?lc=2057")
+    assert "doesn&#39;t look like" in r.text or "doesn't look like" in r.text
+
+
+def test_tokens_from_address_keeps_token_characters():
+    found = tokens_from_address(
+        "https://login.live.com/oauth20_desktop.srf?lc=1#access_token=EwA%2bab+c%2Fd%3d&expires_in=60"
+        "&refresh_token=M.R3_BAY.x%21y*z%24"
+    )
+    assert found == {"access_token": "EwA+ab+c/d=", "expires_in": "60", "refresh_token": "M.R3_BAY.x!y*z$"}
+    # Some browsers or copy tools turn the # into ?
+    assert tokens_from_address("oauth20_desktop.srf?access_token=abc&expires_in=5")["access_token"] == "abc"
+    assert tokens_from_address("https://login.live.com/oauth20_desktop.srf?code=x") is None
+
+
+def test_safe_reason_removes_tokens():
+    reason = safe_reason(
+        {"error": "invalid_grant", "error_description": "bad M.C000_FAKE.2.U.000000000000000000"}, 400
+    )
+    assert reason == "invalid_grant: bad [removed]"
+    assert safe_reason(None, 502) == "HTTP 502"
+
+
+def test_xbox_refresh_sends_no_redirect_uri(client, service):
+    connect_xbox(client)
+    expire(service, "xbox")
+    conftest.CONSOLE["xbox_refresh_forms"] = []
+    ok, _ = service.sync("xbox")
+    assert ok
+    forms = conftest.CONSOLE["xbox_refresh_forms"]
+    assert forms and all("redirect_uri" not in f for f in forms)
 
 
 def test_xbox_refreshes_expired_token(client, service):
@@ -238,6 +319,7 @@ def test_xbox_own_app_uses_entra_scope(service):
     service.config.env["XBOX_CLIENT_ID"] = "00000000-0000-0000-0000-000000000001"
     url = service.importer("xbox").login_url()
     assert "XboxLive.signin" in url and "MBI_SSL" not in url
+    assert "response_type=code" in url
 
 
 def test_title_images():

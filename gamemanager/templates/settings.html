@@ -318,7 +318,7 @@
           </ol>
           <div class="actions"><a class="btn btn-secondary btn-small" href="{{ sel.login.url }}" target="_blank" rel="noopener noreferrer">{{ sel.login.button }} ↗</a></div>
           <form method="post" action="/settings/connect/{{ sel.key }}" class="form connect-form" autocomplete="off">
-            <label class="field">{{ sel.login.paste_label }}<input name="code" required maxlength="4096" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here"></label>
+            <label class="field">{{ sel.login.paste_label }}<input name="code" required maxlength="16384" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here"></label>
             <button class="btn btn-primary btn-small" type="submit">Connect</button>
           </form>
           <p class="small muted">The code is swapped for a login on the server straight away. The login is kept in the server's data volume only: never shown here, never in the library database, the logs or the code repository.</p>

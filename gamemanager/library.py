@@ -44,6 +44,11 @@ class Game:
     cover_url: str | None
     system: str | None
     play_status: str | None = None
+    release_date: str | None = None
+    genres: list[str] = field(default_factory=list)  # from IGDB; else just ``genre``
+    rating: float | None = None
+    rating_count: int | None = None
+    similar: list[tuple[int, str]] = field(default_factory=list)
     entries: list[dict] = field(default_factory=list)
     collections: set[int] = field(default_factory=set)
     pictures: dict[tuple[str, int], Picture] = field(default_factory=dict)
@@ -130,7 +135,24 @@ class Game:
         return {source_info(s)["group"] for s in self.sources}
 
 
+def _json_list(value) -> list:
+    try:
+        out = json.loads(value) if value else []
+    except ValueError:
+        return []
+    return out if isinstance(out, list) else []
+
+
 def _game_from_row(row: sqlite3.Row) -> Game:
+    keys = row.keys()
+    genres = [str(x) for x in _json_list(row["genres"] if "genres" in keys else None) if x]
+    if not genres and row["genre"]:
+        genres = [row["genre"]]
+    similar = [
+        (int(x[0]), str(x[1]))
+        for x in _json_list(row["similar"] if "similar" in keys else None)
+        if isinstance(x, list) and len(x) == 2 and isinstance(x[0], int)
+    ]
     return Game(
         id=row["id"],
         title=row["title"],
@@ -142,7 +164,12 @@ def _game_from_row(row: sqlite3.Row) -> Game:
         description=row["description"],
         cover_url=row["cover_url"],
         system=row["system"],
-        play_status=row["play_status"] if "play_status" in row.keys() else None,
+        play_status=row["play_status"] if "play_status" in keys else None,
+        release_date=row["release_date"] if "release_date" in keys else None,
+        genres=genres,
+        rating=row["rating"] if "rating" in keys else None,
+        rating_count=row["rating_count"] if "rating_count" in keys else None,
+        similar=similar,
     )
 
 
@@ -290,14 +317,20 @@ class Library:
         """Stores that own this game and tell GameManager which of its DLC you own."""
         from .importers import IMPORTERS
 
-        return [s for s in g.owned_sources if s in IMPORTERS and IMPORTERS[s].supports_dlc]
+        # A game added by hand says nothing about its DLC, whatever the source.
+        listed = {
+            e["source"]
+            for e in g.entries
+            if e["status"] == "owned" and not e["external_id"].startswith(MANUAL_PREFIX)
+        }
+        return [s for s in g.owned_sources if s in listed and s in IMPORTERS and IMPORTERS[s].supports_dlc]
 
     @staticmethod
     def dlc_quiet_sources(g: Game) -> list[str]:
         """Stores that own this game but can't say which DLC you own (Steam, Xbox...)."""
-        from .importers import IMPORTERS
 
-        return [s for s in g.owned_sources if s not in IMPORTERS or not IMPORTERS[s].supports_dlc]
+        reporting = Library.dlc_reporting_sources(g)
+        return [s for s in g.owned_sources if s not in reporting]
 
     def dlc_marks(self, game_id: int) -> set[str]:
         return {r["key"] for r in self.db.query("SELECT key FROM dlc_marks WHERE game_id = ?", (game_id,))}
@@ -358,9 +391,19 @@ class Library:
         sort: str = "title",
         status: str = "",
         collection: int | None = None,
+        genre: str = "",
+        decade: str = "",
+        rating: int = 0,
     ) -> list[Game]:
         out = []
+        genre_low = genre.strip().lower()
         for g in games:
+            if genre_low and genre_low not in {x.lower() for x in g.genres}:
+                continue
+            if decade and not in_decade(g.year, decade):
+                continue
+            if rating and (g.rating is None or g.rating < rating):
+                continue
             if status == "none" and g.play_status:
                 continue
             if status == "unplayed" and not g.unplayed:
@@ -381,7 +424,14 @@ class Library:
                 continue
             out.append(g)
         if sort == "year":
-            out.sort(key=lambda g: (-(g.year or 0), g.title.lower()))
+            out.sort(key=lambda g: (-(g.year or 0), -_date_num(g), g.title.lower()))
+        elif sort == "oldest":
+            # Games with no known year go last.
+            out.sort(key=lambda g: (g.year is None, g.year or 0, _date_num(g), g.title.lower()))
+        elif sort == "rating":
+            out.sort(
+                key=lambda g: (g.rating is None, -(g.rating or 0), -(g.rating_count or 0), g.title.lower())
+            )
         elif sort == "played":
             out.sort(key=lambda g: (-g.playtime, g.title.lower()))
         elif sort == "sources":
@@ -681,14 +731,36 @@ class Library:
         cover_url: str | None,
         dlc: list[tuple[str, str]],
         images: dict[str, str] | None = None,
+        release_date: str | None = None,
+        genres: list[str] | None = None,
+        rating: float | None = None,
+        rating_count: int | None = None,
+        similar: list[tuple[int, str]] | None = None,
+        version: int = 0,
     ) -> None:
-        """IGDB's details. The stores come first, so these only fill empty fields."""
+        """IGDB's details. The stores come first, so these only fill empty fields.
+        Rating, genres and similar games come only from IGDB, so they are replaced."""
         with self.db.tx() as c:
             c.execute(
                 "UPDATE games SET igdb_id = ?, year = COALESCE(year, ?), genre = COALESCE(genre, ?), "
                 "developer = COALESCE(developer, ?), description = COALESCE(description, ?), "
-                "cover_url = COALESCE(?, cover_url), metadata_at = datetime('now') WHERE id = ?",
-                (igdb_id, year, genre, developer, description, cover_url, game_id),
+                "cover_url = COALESCE(?, cover_url), release_date = ?, genres = ?, rating = ?, "
+                "rating_count = ?, similar = ?, meta_version = ?, metadata_at = datetime('now') WHERE id = ?",
+                (
+                    igdb_id,
+                    year,
+                    genre,
+                    developer,
+                    description,
+                    cover_url,
+                    release_date,
+                    json.dumps(genres) if genres else None,
+                    rating,
+                    rating_count,
+                    json.dumps([list(x) for x in similar]) if similar else None,
+                    version or None,
+                    game_id,
+                ),
             )
             if images:
                 c.execute(
@@ -702,11 +774,79 @@ class Library:
                     (game_id, name, kind),
                 )
 
-    def games_needing_metadata(self, limit: int = 50) -> list[sqlite3.Row]:
+    def games_needing_metadata(self, limit: int = 50, version: int = 0) -> list[sqlite3.Row]:
+        """Games never looked up, then games matched before IGDB's newer fields
+        (ratings, genres, similar games) were fetched, which are asked again by id."""
         return self.db.query(
-            "SELECT id, title FROM games WHERE kind = 'game' AND metadata_at IS NULL ORDER BY id LIMIT ?",
-            (limit,),
+            "SELECT id, title, igdb_id FROM games WHERE kind = 'game' AND (metadata_at IS NULL OR "
+            "(igdb_id IS NOT NULL AND COALESCE(meta_version, 0) < ?)) "
+            "ORDER BY metadata_at IS NOT NULL, id LIMIT ?",
+            (version, limit),
         )
+
+    def genre_counts(self, games: list[Game]) -> list[tuple[str, int]]:
+        """Every genre in these games with how many have it, most common first."""
+        counts: dict[str, int] = {}
+        for g in games:
+            for name in g.genres:
+                counts[name] = counts.get(name, 0) + 1
+        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+
+    def by_igdb_ids(self, ids: list[int]) -> dict[int, int]:
+        """{IGDB id: game id} for library games (with entries) matched to these IGDB games."""
+        if not ids:
+            return {}
+        marks = ",".join("?" * len(ids))
+        return {
+            r["igdb_id"]: r["id"]
+            for r in self.db.query(
+                f"SELECT g.id, g.igdb_id FROM games g WHERE g.igdb_id IN ({marks}) "  # noqa: S608 - only ? marks
+                "AND EXISTS (SELECT 1 FROM entries e WHERE e.game_id = g.id) ORDER BY g.id DESC",
+                tuple(ids),
+            )
+        }
+
+
+# Library "Released" filter: decades back to the 1980s, then everything older.
+DECADES = [
+    ("2020", "2020s"),
+    ("2010", "2010s"),
+    ("2000", "2000s"),
+    ("1990", "1990s"),
+    ("1980", "1980s"),
+    ("older", "Before 1980"),
+]
+DECADE_KEYS = frozenset(k for k, _ in DECADES) | {"unknown"}
+RATINGS = [(90, "90 and up"), (80, "80 and up"), (70, "70 and up"), (60, "60 and up")]
+RATING_KEYS = frozenset(k for k, _ in RATINGS)
+
+
+def day(value: str | None) -> str:
+    """ "2024-01-31" as "31 Jan 2024"; anything else as it is."""
+    from datetime import date
+
+    try:
+        d = date.fromisoformat(str(value or ""))
+    except ValueError:
+        return str(value or "")
+    return f"{d.day} {d.strftime('%b')} {d.year}"
+
+
+def in_decade(year: int | None, decade: str) -> bool:
+    if decade == "unknown":
+        return year is None
+    if year is None:
+        return False
+    if decade == "older":
+        return year < 1980
+    start = int(decade)
+    return start <= year < start + 10
+
+
+def _date_num(g: Game) -> int:
+    """The release date as a sortable number (20240131); 0 if only the year is known."""
+    d = (g.release_date or "").replace("-", "")
+    return int(d) if d.isdigit() else 0
 
 
 def clean_name(name: str) -> str:

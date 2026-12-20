@@ -1,4 +1,5 @@
-"""IGDB metadata: covers, descriptions, release years, developers and DLC lists.
+"""IGDB metadata: covers, descriptions, release dates, genres, developers,
+ratings, similar games and DLC lists.
 
 Needs IGDB_CLIENT_ID and IGDB_CLIENT_SECRET (a Twitch developer application)
 entered in Settings (or the server env file), and the "Metadata" toggle switched on in Settings.
@@ -24,8 +25,11 @@ COVER_URL = IMAGE_URL.replace("{size}", "t_cover_big")
 FIELDS = (
     "name,first_release_date,summary,cover.image_id,genres.name,"
     "involved_companies.developer,involved_companies.company.name,dlcs.name,expansions.name,"
-    "artworks.image_id,screenshots.image_id"
+    "artworks.image_id,screenshots.image_id,total_rating,total_rating_count,similar_games.name"
 )
+MAX_SIMILAR = 10
+# Bumped when FIELDS gains something games fetched before should get too.
+META_VERSION = 2
 MAX_SCREENSHOTS = 4
 
 CREDENTIALS = (
@@ -45,6 +49,11 @@ class Metadata:
     dlc: list[tuple[str, str]] = field(default_factory=list)
     # Pictures for the server's cache, {kind: url}; used where the stores have none
     images: dict[str, str] = field(default_factory=dict)
+    release_date: str | None = None  # "YYYY-MM-DD", first release anywhere
+    genres: list[str] = field(default_factory=list)
+    rating: float | None = None  # IGDB's total rating, 0 to 100 (critics and players)
+    rating_count: int | None = None
+    similar: list[tuple[int, str]] = field(default_factory=list)  # (IGDB id, name)
 
 
 class IGDBClient:
@@ -149,9 +158,21 @@ def _image_ids(value) -> list[str]:
 
 
 def to_metadata(r: dict) -> Metadata:
-    year = None
+    year = release_date = None
     if r.get("first_release_date"):
-        year = datetime.fromtimestamp(int(r["first_release_date"]), tz=UTC).year
+        try:
+            when = datetime.fromtimestamp(int(r["first_release_date"]), tz=UTC)
+            year, release_date = when.year, when.strftime("%Y-%m-%d")
+        except (TypeError, ValueError, OverflowError, OSError):
+            pass
+    rating = r.get("total_rating")
+    rating = round(float(rating), 1) if isinstance(rating, int | float) and 0 <= rating <= 100 else None
+    count = r.get("total_rating_count")
+    similar = [
+        (int(x["id"]), str(x["name"]))
+        for x in (r.get("similar_games") or [])
+        if isinstance(x, dict) and isinstance(x.get("id"), int) and x.get("name")
+    ][:MAX_SIMILAR]
     genres = [g.get("name") for g in r.get("genres", []) if g.get("name")]
     devs = [
         ic.get("company", {}).get("name") for ic in r.get("involved_companies", []) if ic.get("developer")
@@ -176,4 +197,9 @@ def to_metadata(r: dict) -> Metadata:
         cover_url=COVER_URL.format(image_id=cover) if cover else None,
         dlc=dlc,
         images=images,
+        release_date=release_date,
+        genres=genres,
+        rating=rating,
+        rating_count=int(count) if isinstance(count, int) and rating is not None else None,
+        similar=similar,
     )

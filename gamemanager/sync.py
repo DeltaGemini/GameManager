@@ -17,7 +17,7 @@ from .db import Database
 from .importers import IMPORTERS, extra_defaults, source_info
 from .importers.base import Importer, ImporterError, ImportOptions
 from .library import Library
-from .metadata.igdb import IGDBClient
+from .metadata.igdb import META_VERSION, IGDBClient
 from .notify import KINDS_SETTING, LINK_KEY, Notifier
 from .prices.alerts import PriceAlerts
 from .prices.regions import money
@@ -322,13 +322,15 @@ class SyncService:
             return 0
         done = 0
         try:
-            for row in self.library.games_needing_metadata(limit):
+            for row in self.library.games_needing_metadata(limit, META_VERSION):
                 if self._stop.is_set():
                     break
-                meta = client.lookup(row["title"])
+                # Matched before: ask for that game again, so a match picked by hand sticks.
+                meta = client.game(row["igdb_id"]) if row["igdb_id"] else client.lookup(row["title"])
                 if meta is None:
                     self.db.execute(
-                        "UPDATE games SET metadata_at = datetime('now') WHERE id = ?", (row["id"],)
+                        "UPDATE games SET metadata_at = datetime('now'), meta_version = ? WHERE id = ?",
+                        (META_VERSION, row["id"]),
                     )
                     continue
                 self.library.set_metadata(
@@ -341,6 +343,12 @@ class SyncService:
                     cover_url=meta.cover_url,
                     dlc=meta.dlc if self.settings.integration(META_KEY)["dlc"] else [],
                     images=meta.images,
+                    release_date=meta.release_date,
+                    genres=meta.genres,
+                    rating=meta.rating,
+                    rating_count=meta.rating_count,
+                    similar=meta.similar,
+                    version=META_VERSION,
                 )
                 done += 1
                 time.sleep(0.3)  # IGDB allows 4 requests a second

@@ -159,6 +159,12 @@ MIGRATIONS = {
         "sgdb_images": "TEXT",  # JSON {kind: url} from SteamGridDB, the last resort
         "sgdb_checked_at": "TEXT",  # when SteamGridDB was last asked
         "play_status": "TEXT",  # backlog, playing, played, dropped; NULL = not set
+        "release_date": "TEXT",  # "YYYY-MM-DD" from IGDB
+        "genres": "TEXT",  # JSON list of genre names from IGDB
+        "rating": "REAL",  # IGDB total rating, 0 to 100
+        "rating_count": "INTEGER",
+        "similar": "TEXT",  # JSON [[igdb id, name], ...] from IGDB
+        "meta_version": "INTEGER",  # which IGDB fields were fetched (metadata.igdb.META_VERSION)
     },
 }
 

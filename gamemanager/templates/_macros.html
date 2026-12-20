@@ -11,6 +11,11 @@
 <span class="badge">{{ src_icon(key) }}{{ s.short }}</span>
 {%- endmacro %}
 
+{# How well a PC game runs on Linux (ProtonDB), as a small badge #}
+{% macro linux_badge(r) -%}
+<span class="badge linux tier-{{ r.tier }}" title="Linux (ProtonDB): {{ r.label }}. {{ r.hint }}."><span class="tier-dot" aria-hidden="true"></span><span class="sr-only">Linux: </span>{{ r.label|upper }}</span>
+{%- endmacro %}
+
 {% macro cover(g, pal, kind_label, big=False, thumb=False) -%}
 <div class="cov pal-{{ pal }}{% if big %} big{% endif %}">
   {% if g.cover_src %}<img src="{{ g.cover_thumb_src if thumb else g.cover_src }}" alt="" loading="lazy" decoding="async">{% endif %}

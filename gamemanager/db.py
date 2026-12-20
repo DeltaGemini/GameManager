@@ -144,6 +144,19 @@ CREATE TABLE IF NOT EXISTS notify_queue (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- How well PC games run on Linux, from ProtonDB (protondb.py). appid is the Steam
+-- app the game was looked up by (NULL: no Steam app found); tier NULL = no reports.
+CREATE TABLE IF NOT EXISTS protondb (
+    game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    appid TEXT,
+    tier TEXT,                                  -- platinum, gold, silver, bronze, borked, pending
+    trending TEXT,
+    best TEXT,
+    confidence TEXT,
+    total INTEGER NOT NULL DEFAULT 0,
+    checked_at REAL NOT NULL                    -- Unix time
+);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error

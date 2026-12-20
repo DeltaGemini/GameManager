@@ -508,6 +508,7 @@ def service(env):
     svc = SyncService(cfg, Database(":memory:"), client_factory=mock_client)
     svc.art.resolver = public_resolver
     svc.art.sleep = lambda seconds: None
+    svc.protondb.sleep = lambda seconds: None
     return svc
 
 

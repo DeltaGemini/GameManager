@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, pick
+from . import __version__, pick, protondb
 from .art.service import NO_PICTURE, PICK_KINDS, SGDB_KEY, SOURCE_LABELS, offer_for
 from .art.steamgriddb import CREDENTIALS as SGDB_CREDENTIALS
 from .art.steamgriddb import SteamGridDBError
@@ -100,7 +100,7 @@ PAGE = 200  # games drawn at a time in the Library
 # Settings sections that are not integrations.
 log = logging.getLogger("gamemanager.web")
 
-PAGE_SECTIONS = ("appearance", "general", "collections", "notifications", "art", "prices", "backup")
+PAGE_SECTIONS = ("appearance", "general", "collections", "notifications", "art", "prices", "linux", "backup")
 ITAD_CREDENTIAL = Credential(
     "API key",
     ITAD_KEY,
@@ -261,7 +261,14 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     def kind_label(g: Game) -> str:
         return (g.system or ("PC" if "pc" in g.groups else "CONSOLE")).upper()
 
-    def tile(g: Game, dlc_counts: dict[int, int], show_dlc: bool, href: str, price: str = "") -> dict:
+    def tile(
+        g: Game,
+        dlc_counts: dict[int, int],
+        show_dlc: bool,
+        href: str,
+        price: str = "",
+        linux_on: bool = False,
+    ) -> dict:
         where = g.system or ("PC" if "pc" in g.groups else "Console")
         return {
             "game": g,
@@ -272,6 +279,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "dlc": dlc_counts.get(g.id, 0) if show_dlc else 0,
             "href": href,
             "price": price,
+            # Only a real rating gets a badge in the list; the game page says the rest.
+            "linux": g.proton if linux_on and g.proton is not None and g.proton.rated else None,
         }
 
     def price_view(pr: dict, mode: str, again: str, again_frag: str, mine: dict | None = None) -> dict:
@@ -369,6 +378,18 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "alert": alert_view(g) if g.wishlist_only else None,
             "play_statuses": PLAY_STATUSES,
             "all_collections": lib.collections(),
+            "linux": linux_view(g),
+        }
+
+    def linux_view(g: Game) -> dict | None:
+        """The game page's Linux line: PC games only, while ProtonDB is switched on."""
+        if not service.protondb.enabled or "pc" not in g.groups or g.kind != "game":
+            return None
+        return {
+            "r": g.proton,
+            "filter_href": "/?" + urlencode({"linux": g.proton.tier})
+            if g.proton is not None and g.proton.rated
+            else "",
         }
 
     def similar_view(g: Game, back: Callable[[int], str]) -> list[dict]:
@@ -581,8 +602,11 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         genre: str = "",
         decade: str = "",
         rating: int = 0,
+        linux: str = "",
     ) -> HTMLResponse:
         src = src or []
+        linux_on = service.protondb.enabled
+        linux = linux if linux_on and linux in protondb.FILTER_KEYS else ""
         decade = decade if decade in DECADE_KEYS else ""
         rating = rating if rating in RATING_KEYS else 0
         genre = genre.strip()[:60]
@@ -604,6 +628,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             genre=genre,
             decade=decade,
             rating=rating,
+            linux=linux,
         )
         # A big library is drawn a page at a time; "Show more" adds the next page.
         # The chosen game is always in what is drawn, so its row stays highlighted.
@@ -631,6 +656,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "genre": genre,
                 "decade": decade,
                 "rating": rating or None,
+                "linux": linux,
             }
             if set(change) - {"game", "view", "n"}:
                 params["n"] = PAGE  # other filters: start again at the top
@@ -670,7 +696,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             src_sel=src,
             sort=sort,
             view=view,
-            tiles=[tile(g, counts, show_dlc, link(game=g.id), price_text.get(g.id, "")) for g in drawn],
+            tiles=[
+                tile(g, counts, show_dlc, link(game=g.id), price_text.get(g.id, ""), linux_on) for g in drawn
+            ],
             prices_running=service.is_running(PRICES_KEY),
             more={
                 "next": min(PAGE, len(shown) - n),
@@ -714,6 +742,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             decade_options=DECADES,
             rating_options=RATINGS,
             has_ratings=any(g.rating is not None for g in games),
+            linux_sel=linux,
+            linux_on=linux_on,
+            linux_options=protondb.FILTERS,
             all_sources_href=link(src=[]),
             list_href=link(view="list", game=selected.id if selected else None),
             covers_href=link(view="covers", game=selected.id if selected else None),
@@ -728,6 +759,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 or genre
                 or decade
                 or rating
+                or linux
             ),
             empty_library=not games,
             **ctx,
@@ -749,6 +781,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         genre: str = "",
         decade: str = "",
         rating: str = "",
+        linux: str = "",
     ):
         selected = lib.get(game) if game is not None else None
         if selected is not None and not selected.entries:
@@ -768,6 +801,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             genre,
             decade,
             int(rating) if rating.isdigit() else 0,
+            linux,
         )
 
     @app.get("/game/{game_id}", response_class=HTMLResponse)
@@ -1218,6 +1252,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             notify=notify_view() if i == "notifications" else None,
             art=art_view() if i == "art" else None,
             price=price_settings_view() if i == "prices" else None,
+            linux=linux_settings_view() if i == "linux" else None,
             backup=backups.summary() if i == "backup" else None,
             collections=lib.collections() if i == "collections" else None,
             min_passphrase=MIN_PASSPHRASE,
@@ -1459,6 +1494,48 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         if action == "clear":
             service.art_store.clear()
             return redirect("/settings", "Pictures removed. They are fetched again on the next run.", i="art")
+        raise HTTPException(404)
+
+    def linux_settings_view() -> dict:
+        counts = service.protondb.counts()
+        return {
+            "enabled": service.protondb.enabled,
+            "days": service.protondb.days,
+            "day_options": protondb.DAYS,
+            "tiers": [
+                (t, protondb.TIER_LABELS[t], protondb.TIER_HINTS[t], counts.get(t, 0))
+                for t in (*protondb.TIERS, "pending")
+            ],
+            "unrated": counts.get("none", 0),
+            "running": service.is_running(protondb.PROTONDB_KEY),
+            "state": service.state(protondb.PROTONDB_KEY),
+            "pending": len(service.protondb.due(lib.all_games())),
+        }
+
+    @app.post("/settings/linux")
+    def save_linux(enabled: str = Form(""), days: int = Form(protondb.DEFAULT_DAYS)):
+        was = service.protondb.enabled
+        settings.set("protondb_enabled", bool(enabled))
+        settings.set("protondb_days", days if days in protondb.DAYS else protondb.DEFAULT_DAYS)
+        if enabled and not was:
+            service.run_in_background(service.fetch_protondb)
+            return redirect("/settings", "Saved. Looking up Linux ratings in the background.", i="linux")
+        return redirect("/settings", "Saved.", i="linux")
+
+    @app.post("/settings/linux/{action}")
+    def linux_action(action: str):
+        if action in ("run", "refresh"):
+            if not service.protondb.enabled:
+                return redirect("/settings", "Linux ratings are switched off.", i="linux")
+            force = action == "refresh"
+            service.run_in_background(lambda: service.fetch_protondb(force=force))
+            msg = "Looking at every PC game again" if force else "Looking up Linux ratings"
+            return redirect("/settings", f"{msg} in the background.", i="linux")
+        if action == "clear":
+            service.protondb.forget()
+            return redirect(
+                "/settings", "Linux ratings forgotten. They are looked up again on the next run.", i="linux"
+            )
         raise HTTPException(404)
 
     def price_settings_view() -> dict:

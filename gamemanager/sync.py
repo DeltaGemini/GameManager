@@ -32,6 +32,7 @@ from .notify import (
 from .prices.alerts import PriceAlerts
 from .prices.regions import money
 from .prices.service import PRICES_KEY, PriceService
+from .protondb import PROTONDB_KEY, ProtonDBError, ProtonDBService
 from .settings_store import Settings, schedule_zone
 
 log = logging.getLogger("gamemanager.sync")
@@ -87,6 +88,8 @@ class SyncService:
         )
         self.price_alerts = PriceAlerts(db)
         self.prices.on_game_price = self._price_checked
+        self.protondb = ProtonDBService(db, self.settings, self._client_factory)
+        self.protondb.should_stop = self._stop.is_set
 
     # ------------------------------------------------------------- importers
     def importer(self, key: str) -> Importer:
@@ -266,7 +269,34 @@ class SyncService:
             if self.settings.integration(key)["enabled"] and cls(self.config).is_configured():
                 results[key] = self.sync(key)
         self.fetch_art()
+        self.fetch_protondb()
         return results
+
+    # --------------------------------------------------------------- protondb
+    def fetch_protondb(self, force: bool = False) -> None:
+        """Linux ratings for PC games whose kept rating is missing or out of date."""
+        if not self.protondb.enabled:
+            return
+        with self._lock:
+            if PROTONDB_KEY in self._running:
+                return
+            self._running.add(PROTONDB_KEY)
+        try:
+            self.mark(PROTONDB_KEY, "running", f"Started {_now()} UTC.")
+            done, failed = self.protondb.refresh(self.library.all_games(), force=force)
+            msg = f"Looked up {done} games." + (
+                f" {failed} failed; they are tried again next time." if failed else ""
+            )
+            self._record(PROTONDB_KEY, "ok", msg, count=done, synced=True)
+        except Exception as exc:
+            log.exception("ProtonDB look-ups failed")
+            self._record(
+                PROTONDB_KEY,
+                "error",
+                f"Stopped: {exc}" if isinstance(exc, ProtonDBError) else unexpected(exc),
+            )
+        finally:
+            self._running.discard(PROTONDB_KEY)
 
     # ------------------------------------------------------------------ art
     def fetch_art(self) -> None:

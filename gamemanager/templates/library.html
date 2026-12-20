@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, cover, icon, source_tile with context %}
+{% from "_macros.html" import badge, cover, icon, linux_badge, source_tile with context %}
 {% block title %}{% if g %}{{ g.title }} · {% else %}Library · {% endif %}GameManager{% endblock %}
 {% block shell_class %}shell shell-library{% endblock %}
 {% block subbar %}
@@ -88,7 +88,7 @@
           </select>
         </label>
         <button class="btn btn-secondary btn-small" type="submit">Search</button>
-        <span class="toolbar-filters" role="group" aria-label="Genre, release and rating">
+        <span class="toolbar-filters" role="group" aria-label="Genre, release, rating and Linux">
           <label><span class="sr-only">Genre</span>
             <select name="genre" data-autosubmit{% if genre %} class="on"{% endif %}>
               <option value="">Genre: Any</option>
@@ -109,6 +109,14 @@
               {% for k, label in rating_options %}<option value="{{ k }}"{% if rating == k %} selected{% endif %}>Rated {{ label }}</option>{% endfor %}
             </select>
           </label>
+          {% if linux_on %}
+          <label><span class="sr-only">Runs on Linux</span>
+            <select name="linux" data-autosubmit{% if linux_sel %} class="on"{% endif %} title="How well PC games run on Linux, from ProtonDB">
+              <option value="">Linux: Any</option>
+              {% for k, label in linux_options %}<option value="{{ k }}"{% if linux_sel == k %} selected{% endif %}>Linux: {{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
         </span>
         <a class="btn btn-secondary btn-small" href="/pick" title="What should I play? One of your games, picked at random">🎲 Pick for me</a>
         {% if own != 'owned' and summary.wish %}<button class="btn btn-secondary btn-small wish-prices" type="submit" form="wish-prices"{% if prices_running %} disabled{% endif %}>{% if prices_running %}Checking prices…{% else %}Check wishlist prices{% endif %}</button>{% endif %}
@@ -139,7 +147,7 @@
           {% if t.game.wishlist_only %}<span class="game-flag wish">{{ t.price.split(' on ')[0] if t.price else 'WISHLIST' }}</span>{% elif t.copies > 1 %}<span class="game-flag">x{{ t.copies }}</span>{% endif %}
         </div>
         <div class="cover-title">{{ t.game.title }}</div>
-        <div class="badges">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}</div>
+        <div class="badges">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.linux %}{{ linux_badge(t.linux) }}{% endif %}</div>
       </a>
       {% endfor %}
     </div>
@@ -154,7 +162,7 @@
           <span class="game-text">
             <span class="game-name">{{ t.game.title }}{% if t.game.year %} <span class="year">{{ t.game.year }}</span>{% endif %}</span>
             <span class="game-sub">{{ t.sub }}</span>
-            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.playtime %}<span class="badge" title="Time played on Steam and PlayStation">{{ t.game.playtime|hours }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
+            <span class="badges game-tags">{% for s in t.game.sources %}{{ badge(s) }}{% endfor %}{% if t.dlc %}<span class="badge dlc">+{{ t.dlc }} DLC</span>{% endif %}{% if t.linux %}{{ linux_badge(t.linux) }}{% endif %}{% if t.price %}<span class="badge price">{{ t.price }}</span>{% endif %}{% if t.game.playtime %}<span class="badge" title="Time played on Steam and PlayStation">{{ t.game.playtime|hours }}</span>{% endif %}{% if t.game.play_status %}<span class="badge play play-{{ t.game.play_status }}">{{ t.game.play_status|upper }}</span>{% endif %}</span>
           </span>
           {% if t.game.wishlist_only %}<span class="game-flag wish">WISHLIST</span>{% elif t.copies > 1 %}<span class="game-flag" title="Owned {{ t.copies }} times">x{{ t.copies }}</span>{% endif %}
         </span>

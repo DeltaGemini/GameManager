@@ -691,6 +691,16 @@ html[data-screen="tv"] .switch:checked::after { left: 1.67rem; }
 .badge.play-playing { color: var(--accent-pink); border-color: var(--accent-pink); }
 .badge.play-backlog { color: var(--accent-orange); border-color: var(--accent-orange); }
 .badge.play-played { color: var(--success); border-color: var(--success); }
+/* Linux (ProtonDB) ratings: the dot carries ProtonDB's own tier colour, the text stays the theme's */
+.badge.linux { font-weight: 700; letter-spacing: 0.02em; }
+.badge.linux .tier-dot { width: 8px; height: 8px; border-radius: 50%; background: #8a8a8a; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.badge.linux.tier-platinum .tier-dot { background: #b4c7dc; }
+.badge.linux.tier-gold .tier-dot { background: #cfb53b; }
+.badge.linux.tier-silver .tier-dot { background: #a6a6a6; }
+.badge.linux.tier-bronze .tier-dot { background: #cd7f32; }
+.badge.linux.tier-borked .tier-dot { background: #ff3b30; }
+.badge.linux.tier-borked { border-color: var(--danger, #ff3b30); }
+.gd-linux .gd-chip-link { text-decoration: none; }
 
 /* Pick for me */
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.8rem; }

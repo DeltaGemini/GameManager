@@ -29,6 +29,7 @@ ICONS = {
     "psn": "simple-icons/playstation.svg",
     "humble": "simple-icons/humblebundle.svg",
     "itch": "simple-icons/itchdotio.svg",
+    "linux": "simple-icons/linux.svg",
     # Bootstrap Icons (MIT): Simple Icons has no Xbox or Nintendo icons
     "xbox": "bootstrap-icons/xbox.svg",
     "switch": "bootstrap-icons/nintendo-switch.svg",

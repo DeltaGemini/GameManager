@@ -18,7 +18,17 @@ from .importers import IMPORTERS, extra_defaults, source_info
 from .importers.base import Importer, ImporterError, ImportOptions
 from .library import Library
 from .metadata.igdb import META_VERSION, IGDBClient
-from .notify import KINDS_SETTING, LINK_KEY, Notifier
+from .notify import (
+    DIGEST_DAY_SETTING,
+    DIGEST_TIME_SETTING,
+    KINDS_SETTING,
+    LAST_DIGEST_SETTING,
+    LINK_KEY,
+    NOTIFY_KEY,
+    DigestQueue,
+    Notifier,
+    NotifyError,
+)
 from .prices.alerts import PriceAlerts
 from .prices.regions import money
 from .prices.service import PRICES_KEY, PriceService
@@ -69,7 +79,11 @@ class SyncService:
         self.prices = PriceService(db, self.settings, config, self._client_factory)
         self.prices.should_stop = self._stop.is_set
         self.notifier = Notifier(
-            config, self._client_factory, choices=lambda: self.settings.get(KINDS_SETTING)
+            config,
+            self._client_factory,
+            choices=lambda: self.settings.get(KINDS_SETTING),
+            queue=DigestQueue(db),
+            setting=self.settings.get,
         )
         self.price_alerts = PriceAlerts(db)
         self.prices.on_game_price = self._price_checked
@@ -414,6 +428,67 @@ class SyncService:
                 click=self.link("/sync"),
             )
 
+    # ---------------------------------------------------------------- digest
+    def digest_slot(self, now: datetime) -> datetime:
+        """The latest time the digest was due, at or before now, in UTC: daily at
+        the digest time, or weekly on the chosen day too, in the schedule's zone."""
+        tz = schedule_zone(self.settings)
+        try:
+            hh, mm = (int(x) for x in str(self.notifier.option(DIGEST_TIME_SETTING)).split(":"))
+        except ValueError:
+            hh, mm = 18, 0
+        local = now.astimezone(tz)
+        slot = local.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if slot > local:
+            slot -= timedelta(days=1)
+        if self.notifier.digest_mode == "weekly":
+            day = int(self.notifier.option(DIGEST_DAY_SETTING) or 0) % 7
+            slot -= timedelta(days=(slot.weekday() - day) % 7)
+        return slot.astimezone(UTC)
+
+    def next_digest(self, now: datetime | None = None) -> datetime | None:
+        """When the next digest goes out (UTC), or None when alerts go straight away."""
+        mode = self.notifier.digest_mode
+        if mode == "instant":
+            return None
+        now = now or datetime.now(UTC)
+        return self.digest_slot(now + timedelta(days=7 if mode == "weekly" else 1, minutes=1))
+
+    def digest_due(self, now: datetime | None = None) -> bool:
+        now = now or datetime.now(UTC)
+        mode = self.notifier.digest_mode
+        if mode == "instant":
+            # Alerts held before switching back to "straight away" go out now
+            # (tried again every 10 minutes if the server won't take them).
+            if self.notifier.queue is None or not self.notifier.queue.count():
+                return False
+            last = self.settings.get(LAST_DIGEST_SETTING)
+            return not last or now - datetime.fromisoformat(last) >= timedelta(minutes=10)
+        last = self.settings.get(LAST_DIGEST_SETTING)
+        if not last:
+            # First time in digest mode: start counting from now.
+            self.settings.set(LAST_DIGEST_SETTING, now.isoformat())
+            return False
+        return datetime.fromisoformat(last) < self.digest_slot(now)
+
+    def send_digest(self, now: datetime | None = None) -> int:
+        """Send the held alerts as one message. Returns how many were sent.
+        Records the result like a test message; failures are kept for next time."""
+        now = now or datetime.now(UTC)
+        period = {"daily": "today", "weekly": "this week"}.get(self.notifier.digest_mode, "while held")
+        self.settings.set(LAST_DIGEST_SETTING, now.isoformat())
+        if not self.notifier.configured:
+            return 0
+        try:
+            sent = self.notifier.send_digest(period, click=self.link("/sync"))
+        except NotifyError as exc:
+            log.warning("Digest not sent: %s", exc)
+            self._record(NOTIFY_KEY, "error", f"Digest not sent: {exc}")
+            return 0
+        if sent:
+            self._record(NOTIFY_KEY, "ok", f"Digest of {sent} sent.")
+        return sent
+
     def start(self) -> None:
         if self._thread is not None:
             return
@@ -439,6 +514,11 @@ class SyncService:
                     self.scheduled_sync()
             except Exception:
                 log.exception("Scheduled sync failed")
+            try:
+                if self.digest_due():
+                    self.send_digest()
+            except Exception:
+                log.exception("Notification digest failed")
             self._stop.wait(60)
 
     def refresh_wishlist_prices(self, force: bool = False) -> None:

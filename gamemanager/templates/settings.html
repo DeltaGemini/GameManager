@@ -116,7 +116,24 @@
           {% endfor %}
           <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
         </form>
-        <div class="genrow"><span class="strong">Last test</span><span class="muted small">{% if notify.state.status == 'ok' %}Worked.{% elif notify.state.status == 'error' %}{{ notify.state.message }}{% else %}Not tried yet.{% endif %}</span></div>
+        <form method="post" action="/settings/notifications/digest">
+          <h3>How often</h3>
+          <fieldset class="digest-modes"><legend class="sr-only">How often to send</legend>
+            {% for k, label, hint in notify.digest.modes %}
+            <label class="check-row"><input type="radio" name="mode" value="{{ k }}"{% if notify.digest.mode == k %} checked{% endif %}> <span class="stack"><span class="strong">{{ label }}</span><span class="small muted">{{ hint }}</span></span></label>
+            {% endfor %}
+          </fieldset>
+          <label class="genrow"><span class="stack"><span class="strong">Digest time</span><span class="small muted">In GameManager's time zone (Settings › General).</span></span>
+            <input type="time" name="time" value="{{ notify.digest.time }}" required>
+          </label>
+          <label class="genrow"><span class="stack"><span class="strong">Weekly digest day</span><span class="small muted">When “Weekly digest” is chosen.</span></span>
+            <select name="day">{% for n, name in notify.digest.days %}<option value="{{ n }}"{% if notify.digest.day == n %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+          </label>
+          {{ toggle('urgent', notify.digest.urgent, 'Send login problems straight away', 'An expired store login or a rejected key is sent at once, even with a digest, so syncs don’t stay broken for days.') }}
+          <p class="small muted" role="status">{% if notify.digest.mode != 'instant' %}Next digest: {{ notify.digest.next }}. {% endif %}{% if notify.digest.held %}{{ notify.digest.held }} alert{{ 's' if notify.digest.held != 1 }} waiting.{% elif notify.digest.mode != 'instant' %}Nothing waiting yet; an empty digest is not sent.{% endif %}</p>
+          <div class="actions"><button class="btn btn-primary" type="submit" name="action" value="save">Save</button>{% if notify.digest.held %}<button class="btn btn-secondary" type="submit" name="action" value="send" formnovalidate>Send waiting alerts now</button>{% endif %}</div>
+        </form>
+        <div class="genrow"><span class="strong">Last message</span><span class="muted small">{% if notify.state.status == 'ok' %}{{ notify.state.message or 'Worked.' }}{% elif notify.state.status == 'error' %}{{ notify.state.message }}{% else %}Not tried yet.{% endif %}</span></div>
       </section>
       {% elif section == 'art' %}
       <section class="panel detailcard" aria-labelledby="art-h">

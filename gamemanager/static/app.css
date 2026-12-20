@@ -705,3 +705,6 @@ html[data-screen="tv"] .switch:checked::after { left: 1.67rem; }
 .stat-bar rect { fill: var(--accent-pink); }
 .stat-bar rect:hover { opacity: 0.8; }
 .stat-num { width: 20%; text-align: right; white-space: nowrap; padding-left: 0.6rem !important; font-variant-numeric: tabular-nums; font-size: 0.93rem; }
+
+.digest-modes { border: 0; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
+.digest-modes .check-row { align-items: flex-start; gap: 10px; }

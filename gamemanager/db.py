@@ -64,6 +64,19 @@ CREATE TABLE IF NOT EXISTS dupe_decisions (
     PRIMARY KEY (a_id, b_id)
 );
 
+-- Each merge from the Duplicates page, with what it needs to be undone:
+-- snapshot is JSON holding the merged-away game's row and the rows it took
+-- along (entries, lists, alerts, DLC marks, picture choices).
+CREATE TABLE IF NOT EXISTS merge_log (
+    id INTEGER PRIMARY KEY,
+    keep_id INTEGER NOT NULL,
+    drop_id INTEGER NOT NULL,
+    keep_title TEXT NOT NULL,
+    drop_title TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    merged_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

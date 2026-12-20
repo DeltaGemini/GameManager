@@ -22,5 +22,35 @@
     </div>
     {% endfor %}
   </div>
+
+  {% if merges %}
+  <section class="panel dupe-log" aria-labelledby="merges-h">
+    <h2 class="panel-title" id="merges-h">Recent merges</h2>
+    <p class="muted small">Merged the wrong games? Undo splits them back into two, and keeps them apart from then on.</p>
+    <ul class="dupe-rows">
+      {% for m in merges %}
+      <li class="dupe-row">
+        <span class="stack"><a href="/game/{{ m.keep_id }}" class="strong">{{ m.drop_title }} → {{ m.keep_title }}</a><span class="muted small">{{ m.merged_at|when }}</span></span>
+        <form method="post" action="/duplicates/undo"><input type="hidden" name="merge" value="{{ m.id }}"><button class="btn btn-secondary btn-small" type="submit" aria-label="Undo merge of {{ m.drop_title }} into {{ m.keep_title }}">Undo</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if separate %}
+  <section class="panel dupe-log" aria-labelledby="separate-h">
+    <h2 class="panel-title" id="separate-h">Kept separate</h2>
+    <p class="muted small">Pairs you said are different games. Suggest again to see a pair in the list above once more.</p>
+    <ul class="dupe-rows">
+      {% for d in separate %}
+      <li class="dupe-row">
+        <span class="stack"><a href="/game/{{ d.a_id }}">{{ d.a_title }}</a><span class="muted small">and <a href="/game/{{ d.b_id }}">{{ d.b_title }}</a></span></span>
+        <form method="post" action="/duplicates/allow"><input type="hidden" name="a" value="{{ d.a_id }}"><input type="hidden" name="b" value="{{ d.b_id }}"><button class="btn btn-secondary btn-small" type="submit" aria-label="Suggest {{ d.a_title }} and {{ d.b_title }} again">Suggest again</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 </section>
 {% endblock %}

@@ -22,6 +22,8 @@
         { key: 'panels', label: 'Starship Panels', base: 'dark', swatch: ['#ff9900', '#cc99cc', '#9999ff'] },
         { key: 'panels-blue', label: 'Starship Panels · Blue', base: 'dark', swatch: ['#5b7fc0', '#9fb3d9', '#e8a33d'] },
         { key: 'bridge-1960s', label: 'Starship Bridge · 1960s', base: 'dark', swatch: ['#d6372a', '#f0b323', '#2f6fdc'] },
+        // Neon pink and purple, a sunset and a grid (static/themes.css)
+        { key: 'vaporwave', label: 'Vaporwave', base: 'dark', swatch: ['#2b0b52', '#ff71ce', '#01cdfe'] },
     ];
     const STORE = 'gamemanager.theme';
 

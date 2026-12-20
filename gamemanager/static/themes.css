@@ -300,3 +300,85 @@ html:root[data-palette="bridge-1960s"] :is(.system-item, .game-item) { border-le
 html:root[data-palette="bridge-1960s"] :is(.system-item.active, .game-item.active) { border-left-color: var(--br-red); box-shadow: inset 0 0 0 1px var(--br-red), 0 0 12px rgba(214, 55, 42, 0.35); }
 html:root[data-palette="bridge-1960s"] .system-item.active .system-name { color: var(--br-gold); }
 html:root[data-palette="bridge-1960s"] .panel { border-radius: 2px; }
+
+/* ---------------------------------------------------------------------------
+   Vaporwave (RetroManager's, from its header.css): neon pink and purple. A
+   sunset sky behind see-through panels, a striped sun sinking into a cyan
+   grid, pink and cyan neon on the headings and the chosen source and game.
+   Panels stay dark enough that text over the brightest part of the sky reads
+   as well as on the other dark themes; menus are solid.
+   --------------------------------------------------------------------------- */
+html:root[data-palette="vaporwave"] {
+    --vw-pink: #ff71ce; --vw-purple: #b967ff; --vw-cyan: #01cdfe; --vw-mint: #05ffa1; --vw-yellow: #fffb96;
+    --on-accent: #1a0933; --focus-ring: var(--vw-cyan);
+    --bg-primary: #1a0933; --bg-secondary: rgba(24, 8, 48, 0.86); --bg-tertiary: rgba(46, 18, 84, 0.85);
+    --bg-hover: rgba(80, 28, 112, 0.9); --bg-modal: #1f0b3d;
+    --text-primary: #f7ecff; --text-secondary: #c8b2e8;
+    --accent-pink: #ff71ce; --accent-orange: #fffb96; --accent-blue: #01cdfe; --border-color: rgba(185, 103, 255, 0.35); --success: #05ffa1;
+    --card-scrim: linear-gradient(90deg, rgba(30, 10, 58, 0.93) 0%, rgba(30, 10, 58, 0.8) 55%, rgba(30, 10, 58, 0.55) 100%);
+    --card-scrim-active: linear-gradient(90deg, rgba(92, 20, 98, 0.93) 0%, rgba(92, 20, 98, 0.8) 55%, rgba(92, 20, 98, 0.55) 100%);
+    --active-tint: rgba(255, 113, 206, 0.18); --active-ring: var(--vw-pink);
+    --vw-horizon: 62vh;
+    scrollbar-color: var(--vw-purple) #1a0933;
+}
+/* The sky: night purple at the top, sunset pink at the horizon, the dark floor below it */
+html:root[data-palette="vaporwave"] body {
+    background: linear-gradient(180deg, #12052a 0%, #2b0b52 calc(var(--vw-horizon) * 0.45), #7a1a7e calc(var(--vw-horizon) * 0.85),
+                                        #ff5fa8 var(--vw-horizon), #12052a var(--vw-horizon), #0a0318 100%) fixed #12052a;
+}
+/* The sun (striped as it sets) and the grid, behind everything */
+html:root[data-palette="vaporwave"] body::before,
+html:root[data-palette="vaporwave"] body::after { content: ''; position: fixed; z-index: -1; pointer-events: none; }
+html:root[data-palette="vaporwave"] body::before {
+    left: 50%; top: calc(var(--vw-horizon) - 22vmin); width: 44vmin; height: 22vmin; transform: translateX(-50%);
+    border-radius: 22vmin 22vmin 0 0;
+    background: linear-gradient(180deg, #fffb96 0%, #ffb36b 35%, #ff71ce 75%, #d43cff 100%);
+    -webkit-mask: linear-gradient(#000 0 48%, transparent 48% 54%, #000 54% 64%, transparent 64% 70%, #000 70% 78%, transparent 78% 85%, #000 85% 90%, transparent 90%);
+    mask: linear-gradient(#000 0 48%, transparent 48% 54%, #000 54% 64%, transparent 64% 70%, #000 70% 78%, transparent 78% 85%, #000 85% 90%, transparent 90%);
+}
+html:root[data-palette="vaporwave"] body::after {
+    left: -60vw; right: -60vw; top: var(--vw-horizon); height: 90vh; transform-origin: 50% 0; transform: perspective(40vh) rotateX(62deg);
+    background:
+        repeating-linear-gradient(90deg, rgba(1, 205, 254, 0.55) 0 2px, transparent 2px 70px),
+        repeating-linear-gradient(180deg, rgba(1, 205, 254, 0.55) 0 2px, transparent 2px 70px);
+    -webkit-mask: linear-gradient(180deg, transparent 0%, #000 18%);
+    mask: linear-gradient(180deg, transparent 0%, #000 18%);
+}
+/* The columns sit straight on the sky; headings that stay put while a list scrolls under them are solid enough to hide it */
+html:root[data-palette="vaporwave"] .app-container { background: transparent; }
+html:root[data-palette="vaporwave"] :is(.sidebar-header, .game-list-header) {
+    background: rgba(24, 8, 48, 0.92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+/* Menus and popups over the page are solid */
+html:root[data-palette="vaporwave"] :is([role="menu"], [role="dialog"], .rm-menu) {
+    --bg-secondary: #1f0b3d; --bg-tertiary: #2d1352; --bg-hover: #3c1a66; --bg-modal: #1f0b3d;
+}
+html:root[data-palette="vaporwave"] :is(option, optgroup) { background-color: #1f0b3d; color: #f7ecff; }
+/* The header: dark glass over a pink-to-cyan neon rule; the name in neon */
+html:root[data-palette="vaporwave"] .rm-header {
+    background: rgba(24, 8, 48, 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, var(--vw-pink), var(--vw-purple), var(--vw-cyan)) 1;
+}
+html:root[data-palette="vaporwave"] .rm-brand { color: var(--vw-pink); font-style: italic; letter-spacing: 0.18em; text-shadow: 0 0 8px rgba(255, 113, 206, 0.7), 2px 2px 0 rgba(1, 205, 254, 0.55); }
+html:root[data-palette="vaporwave"] .rm-nav a[aria-current="page"] { color: var(--vw-cyan); border-bottom-color: var(--vw-cyan); }
+html:root[data-palette="vaporwave"] .rm-btn:hover { border-color: var(--vw-cyan); box-shadow: 0 0 10px rgba(1, 205, 254, 0.45); }
+/* Buttons: the main one a pink-to-purple bar with dark lettering (white on pink is too faint), glowing on hover */
+html:root[data-palette="vaporwave"] :is(.btn-primary, .gd-btn.primary, .rm-btn.primary) {
+    background: linear-gradient(90deg, var(--vw-pink), var(--vw-purple)); color: var(--on-accent); border-color: transparent; font-weight: 700;
+}
+html:root[data-palette="vaporwave"] :is(.btn-primary, .gd-btn.primary, .rm-btn.primary):hover {
+    background: linear-gradient(90deg, var(--vw-pink), var(--vw-purple)); color: var(--on-accent); box-shadow: 0 0 14px rgba(255, 113, 206, 0.65);
+}
+html:root[data-palette="vaporwave"] .btn-secondary:hover { border-color: var(--vw-cyan); }
+/* Headings: neon pink capitals over a pink-to-cyan rule */
+html:root[data-palette="vaporwave"] :is(.sidebar-header-title, .game-list-header-title, .page-title) {
+    border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, var(--vw-pink), var(--vw-cyan)) 1;
+}
+html:root[data-palette="vaporwave"] :is(.sidebar-header h2, .game-list-header h2, .page-title h1, .panel-title) {
+    color: var(--vw-pink); letter-spacing: 0.12em; text-shadow: 0 0 8px rgba(255, 113, 206, 0.55);
+}
+/* The chosen source and game: a cyan edge, ringed and glowing in pink */
+html:root[data-palette="vaporwave"] :is(.system-item.active, .game-item.active) {
+    border-left-color: var(--vw-cyan); box-shadow: inset 0 0 0 1px var(--vw-pink), 0 0 12px rgba(255, 113, 206, 0.35);
+}
+html:root[data-palette="vaporwave"] .system-item.active .system-name { color: var(--vw-cyan); }

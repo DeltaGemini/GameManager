@@ -28,6 +28,7 @@ RETROMANAGER_THEMES = [
     ("panels", "dark"),
     ("panels-blue", "dark"),
     ("bridge-1960s", "dark"),
+    ("vaporwave", "dark"),
 ]
 
 

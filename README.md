@@ -75,9 +75,9 @@ to each store page and to the matching RetroManager entry, and answers
   the badges, Settings, Sync, store links and price rows. They take their
   colour from the theme and are drawn as vectors, so they stay sharp on a
   phone or a TV. A source or shop with no icon gets a game pad or a shop.
-- **Themes**: the same eleven colour themes as RetroManager (Midnight,
+- **Themes**: the same twelve colour themes as RetroManager (Midnight,
   Daylight, Black, Slate, Terminal, Sepia, Switch, Switch Light, Starship
-  Panels, Starship Panels · Blue, Starship Bridge · 1960s), from the 🎨 Theme
+  Panels, Starship Panels · Blue, Starship Bridge · 1960s, Vaporwave), from the 🎨 Theme
   menu in the header or Settings > Appearance. The choice is remembered in each
   browser, so a TV and a phone can each have their own.
 

@@ -8,6 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from functools import cached_property
 
+from . import protondb
 from .art.store import Picture, load_pictures
 from .db import Database
 from .importers import SOURCE_ORDER, source_info
@@ -54,6 +55,7 @@ class Game:
     entries: list[dict] = field(default_factory=list)
     collections: set[int] = field(default_factory=set)
     pictures: dict[tuple[str, int], Picture] = field(default_factory=dict)
+    proton: protondb.Rating | None = None  # kept ProtonDB rating, if it was looked up
 
     def picture(self, kind: str, n: int = 0) -> Picture | None:
         return self.pictures.get((kind, n))
@@ -198,6 +200,9 @@ class Library:
         for r in self.db.query("SELECT game_id, collection_id FROM game_collections"):
             if r["game_id"] in games:
                 games[r["game_id"]].collections.add(r["collection_id"])
+        for game_id, rating in protondb.load(self.db).items():
+            if game_id in games:
+                games[game_id].proton = rating
         return [g for g in games.values() if g.entries]
 
     def get(self, game_id: int) -> Game | None:
@@ -213,6 +218,7 @@ class Library:
             r["collection_id"]
             for r in self.db.query("SELECT collection_id FROM game_collections WHERE game_id = ?", (game_id,))
         }
+        game.proton = protondb.load(self.db, game_id).get(game_id)
         return game
 
     # ------------------------------------------------- your lists and status
@@ -397,6 +403,7 @@ class Library:
         genre: str = "",
         decade: str = "",
         rating: int = 0,
+        linux: str = "",
     ) -> list[Game]:
         out = []
         genre_low = genre.strip().lower()
@@ -406,6 +413,8 @@ class Library:
             if decade and not in_decade(g.year, decade):
                 continue
             if rating and (g.rating is None or g.rating < rating):
+                continue
+            if linux and not protondb.passes(g, linux):
                 continue
             if status == "none" and g.play_status:
                 continue

@@ -95,6 +95,7 @@ to each store page and to the matching RetroManager entry, and answers
 | Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG, Epic, Nintendo and RetroManager, kept on the server; pick any game's pictures by hand |
 | SteamGridDB art | Optional, off until a key is entered | Community covers, banners and logos for games nothing else has |
 | IGDB metadata | Automatic, off by default | Fills what the stores don't have; release dates, genres, ratings, similar games, DLC lists |
+| ProtonDB (Linux ratings) | Automatic, on by default, **unofficial** | How well each PC game runs on Linux through Proton, from ProtonDB's community reports |
 
 Subscription libraries (Game Pass, PS Plus and similar) are not imported.
 Only games you bought (free games you claimed on Epic or GOG count as yours).
@@ -602,6 +603,23 @@ IGDB fills only what the stores left empty (it's the main source for Ubisoft,
 EA and Switch list entries), and its cover, artwork and screenshots are
 downloaded to the server like the stores' (see Art and details). A match must
 have the same numbers in its title, so a sequel is never taken for the game.
+
+### Linux ratings (ProtonDB)
+
+PC games get a badge saying how well they run on Linux through Proton:
+Platinum, Gold, Silver, Bronze or Borked, from
+[ProtonDB](https://www.protondb.com)'s community reports. The game page adds
+the number of reports, which way recent reports lean, and a link to the game on
+ProtonDB, and the Library has a **Linux** filter (for example "Gold or better").
+
+- Steam games are looked up by their Steam app. Games from other PC stores
+  (GOG, Epic, Ubisoft, EA...) are matched to the Steam game with exactly the
+  same title; a game with no such Steam game shows that it has no rating.
+- Ratings are looked up after each sync, never while a page loads, and kept in
+  the database. A game is asked about again after 7 days (3 to 30, chosen in
+  **Settings → Linux**); games not on Steam are searched for again monthly.
+- No key is needed. ProtonDB's summary address is public but unofficial.
+  Switch it all off in **Settings → Linux**.
 
 ## Development
 

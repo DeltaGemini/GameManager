@@ -24,6 +24,9 @@ DEFAULTS: dict[str, Any] = {
     # Store prices, looked up on request (see prices/)
     "price_region": "GB",
     "price_hours": 12,
+    # Linux ratings from ProtonDB for PC games, refreshed after syncs (see protondb.py)
+    "protondb_enabled": True,
+    "protondb_days": 7,
 }
 
 

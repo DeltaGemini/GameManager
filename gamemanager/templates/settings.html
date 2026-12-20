@@ -13,6 +13,7 @@
       <a class="system-item{% if section == 'notifications' %} active{% endif %}" href="/settings?i=notifications"{% if section == 'notifications' %} aria-current="page"{% endif %}>{{ icon('notify', 'sq-accent') }}<span class="system-name">Notifications</span><span class="tiny muted">ntfy alerts</span></a>
       <a class="system-item{% if section == 'art' %} active{% endif %}" href="/settings?i=art"{% if section == 'art' %} aria-current="page"{% endif %}>{{ icon('art', 'sq-accent') }}<span class="system-name">Art</span><span class="tiny muted">Covers, screenshots, details</span></a>
       <a class="system-item{% if section == 'prices' %} active{% endif %}" href="/settings?i=prices"{% if section == 'prices' %} aria-current="page"{% endif %}>{{ icon('prices', 'sq-accent') }}<span class="system-name">Prices</span><span class="tiny muted">Country, stores, price sites</span></a>
+      <a class="system-item{% if section == 'linux' %} active{% endif %}" href="/settings?i=linux"{% if section == 'linux' %} aria-current="page"{% endif %}>{{ icon('linux', 'sq-accent') }}<span class="system-name">Linux</span><span class="tiny muted">ProtonDB ratings for PC games</span></a>
       <a class="system-item{% if section == 'backup' %} active{% endif %}" href="/settings?i=backup"{% if section == 'backup' %} aria-current="page"{% endif %}>{{ icon('backup', 'sq-accent') }}<span class="system-name">Backup</span><span class="tiny muted">Save or restore everything</span></a>
       {% for label, items in groups %}
       <div class="rowlabel">{{ label }}</div>
@@ -244,6 +245,32 @@
         <div class="actions">
           <form method="post" action="/prices/wishlist"><input type="hidden" name="back" value="/settings?i=prices"><button class="btn btn-secondary" type="submit"{% if price.running %} disabled{% endif %}>Check all wishlist prices</button></form>
           <form method="post" action="/settings/prices/clear"><button class="btn btn-secondary" type="submit">Forget kept prices</button></form>
+        </div>
+      </section>
+      {% elif section == 'linux' %}
+      <section class="panel detailcard" aria-labelledby="linux-h">
+        <h2 class="panel-title" id="linux-h">Linux</h2>
+        <p class="muted small">PC games show how well they run on Linux through Proton, from <a href="https://www.protondb.com" target="_blank" rel="noopener noreferrer">ProtonDB</a>'s community reports. Steam games are looked up by their Steam app; games from other PC stores are matched to the Steam game with exactly the same title. Ratings are looked up after each sync, never while a page loads, and kept on the server. ProtonDB's address is public but unofficial, and no key is needed.</p>
+        <form method="post" action="/settings/linux">
+          {{ toggle('enabled', linux.enabled, 'Show Linux ratings', 'A badge on PC games in the Library, a line on the game page, and a Linux filter.') }}
+          <label class="genrow"><span class="stack"><span class="strong">Look again after</span><span class="small muted">Ratings change slowly as reports come in. Games not on Steam are searched for again monthly.</span></span>
+            <select name="days">
+              {% for d in linux.day_options %}<option value="{{ d }}"{% if d == linux.days %} selected{% endif %}>{{ d }} days</option>{% endfor %}
+            </select>
+          </label>
+          <div class="actions"><button class="btn btn-primary" type="submit">Save</button></div>
+        </form>
+        <h3>Your PC games</h3>
+        <ul class="plain-list">
+          {% for t, label, hint, n in linux.tiers %}<li class="genrow"><span class="badge linux tier-{{ t }}"><span class="tier-dot" aria-hidden="true"></span>{{ label|upper }}</span><span class="muted small">{% if n and t != 'pending' %}<a href="/?linux={{ t }}">{{ n }} game{{ 's' if n != 1 }}</a>{% else %}{{ n }} game{{ 's' if n != 1 }}{% endif %} · {{ hint }}</span></li>{% endfor %}
+          <li class="genrow"><span class="strong small">No reports</span><span class="muted small">{{ linux.unrated }} game{{ 's' if linux.unrated != 1 }}, or not on Steam</span></li>
+        </ul>
+        <div class="genrow"><span class="strong">Last run</span><span class="muted small">{% if linux.running %}Running now. {{ linux.state.message or '' }}{% elif linux.state.status == 'running' %}Cut short when GameManager was stopped. It carries on after the next sync.{% elif linux.state.status == 'error' %}{{ linux.state.message or 'Failed.' }}{% elif linux.state.last_sync_at %}{{ linux.state.last_sync_at | when }}. {{ linux.state.message or '' }}{% else %}Not run yet. It runs after each sync.{% endif %}</span></div>
+        {% if linux.enabled and linux.pending %}<div class="genrow"><span class="strong">Waiting</span><span class="muted small">{{ linux.pending }} games to look up on the next run.</span></div>{% endif %}
+        <div class="actions">
+          <form method="post" action="/settings/linux/run"><button class="btn btn-secondary" type="submit"{% if linux.running or not linux.enabled %} disabled{% endif %}>Look up now</button></form>
+          <form method="post" action="/settings/linux/refresh"><button class="btn btn-secondary" type="submit"{% if linux.running or not linux.enabled %} disabled{% endif %}>Look at every game again</button></form>
+          <form method="post" action="/settings/linux/clear"><button class="btn btn-secondary" type="submit">Forget ratings</button></form>
         </div>
       </section>
       {% elif section == 'backup' %}

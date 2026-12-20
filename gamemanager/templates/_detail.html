@@ -1,5 +1,5 @@
 {# The chosen game, laid out as RetroManager's Game Details panel #}
-{% from "_macros.html" import src_icon with context %}
+{% from "_macros.html" import linux_badge, src_icon with context %}
 <article class="gd" aria-labelledby="gd-title">
   {% set hero = g.picture('hero') %}{% set logo = g.picture('logo') %}
   {% if hero %}
@@ -36,6 +36,7 @@
           {% if g.genres %}<dt>{{ 'Genres' if g.genres|length > 1 else 'Genre' }}</dt><dd class="gd-genres">{% for x in g.genres %}<a class="gd-chip" href="/?{{ {'genre': x}|urlencode }}" title="Every game in {{ x }}">{{ x }}</a>{% endfor %}</dd>{% endif %}
           {% if g.rating is not none %}<dt>Rating</dt><dd><span class="strong">{{ g.rating|round|int }}</span><span class="gd-note"> / 100{% if g.rating_count %} · {{ '{:,}'.format(g.rating_count) }} rating{{ 's' if g.rating_count != 1 }}{% endif %} · IGDB</span></dd>{% endif %}
           {% if g.system %}<dt>System</dt><dd>{{ g.system }}</dd>{% endif %}
+          {% if linux %}{% set r = linux.r %}<dt>Linux</dt><dd class="gd-linux">{% if r is none %}<span class="gd-note">Not looked up yet. ProtonDB is asked after the next sync.</span>{% elif r.rated or r.tier == 'pending' %}{% if linux.filter_href %}<a class="gd-chip-link" href="{{ linux.filter_href }}" title="Every game rated {{ r.label }}">{{ linux_badge(r) }}</a>{% else %}{{ linux_badge(r) }}{% endif %}<span class="gd-note"> {{ r.hint }}{% if r.total %} · {{ '{:,}'.format(r.total) }} report{{ 's' if r.total != 1 }}{% endif %}{% if r.trending and r.trending != r.tier and r.trending_label %} · lately {{ r.trending_label }}{% endif %} · {% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">ProtonDB ↗</a>{% else %}ProtonDB{% endif %}</span>{% elif r.appid %}<span class="gd-note">No reports on ProtonDB yet · <a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">ProtonDB ↗</a></span>{% else %}<span class="gd-note">Not on Steam under this title, so ProtonDB has no rating for it.</span>{% endif %}</dd>{% endif %}
         </dl>
         {% if g.description %}<p class="gd-desc">{{ g.description }}</p>{% endif %}
         {% if not igdb_on and g.kind == 'game' and g.rating is none and not g.similar %}<p class="gd-note">Release dates, genres, ratings and similar games come from IGDB. <a href="/settings?i=meta">Turn it on in Settings</a> to see them.</p>{% endif %}

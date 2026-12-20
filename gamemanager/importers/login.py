@@ -116,6 +116,42 @@ class LoginImporter(Importer):
     def after_login(self) -> None:
         """Called once the new login is saved."""
 
+    def login_health(self, now: float | None = None) -> dict[str, Any] | None:
+        """How long the kept login lasts, for the Sync page. Times only: never a
+        token. None when not connected.
+
+        ``state`` is ``renews`` (a refresh token with no end date), ``ok``,
+        ``soon`` (under a week left) or ``expired``; ``until`` is when it runs
+        out (epoch seconds) or None when it renews itself."""
+        now = time.time() if now is None else now
+        try:
+            tokens = self.vault.get(self.key)
+        except (OSError, StorageUnavailable, ValueError):
+            return None
+        if not tokens or not tokens.get("access_token"):
+            return None
+
+        def num(name: str) -> float | None:
+            try:
+                value = tokens.get(name)
+                return float(value) if value else None
+            except (TypeError, ValueError):
+                return None
+
+        if tokens.get("refresh_token"):
+            until = num("refresh_expires_at")
+        else:
+            until = num("expires_at")  # no refresh token: the access token is all there is
+        if until is None:
+            state = "renews" if tokens.get("refresh_token") else "ok"
+        elif until <= now:
+            state = "expired"
+        elif until - now < 7 * 86400:
+            state = "soon"
+        else:
+            state = "ok"
+        return {"state": state, "until": until, "connected_at": num("connected_at")}
+
     def disconnect(self) -> bool:
         with lock_for(f"token:{self.key}"):
             return self.vault.delete(self.key)

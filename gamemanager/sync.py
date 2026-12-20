@@ -42,6 +42,8 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 META_KEY = "meta"
 ART_KEY = "art"
+# Sync attempts kept per store for the Sync page's history.
+RUNS_KEPT = 10
 
 
 def unexpected(exc: BaseException) -> str:
@@ -113,6 +115,53 @@ class SyncService:
             (key, status, message, _now() if synced else None, count),
         )
 
+    def _log_run(
+        self,
+        key: str,
+        started: float,
+        ok: bool,
+        message: str,
+        count: int | None = None,
+        auth: bool = False,
+    ) -> None:
+        """Keep one sync attempt for the health view: its result, and the last
+        failure, which stays on show after a later sync works."""
+        at = datetime.fromtimestamp(started, UTC).strftime("%Y-%m-%d %H:%M:%S")
+        with self.db.tx() as con:
+            con.execute(
+                "INSERT INTO sync_runs(source, started_at, seconds, ok, auth, item_count, message) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (key, at, round(time.time() - started, 1), int(ok), int(auth), count, message),
+            )
+            con.execute(
+                "DELETE FROM sync_runs WHERE source = ? AND id NOT IN "
+                "(SELECT id FROM sync_runs WHERE source = ? ORDER BY id DESC LIMIT ?)",
+                (key, key, RUNS_KEPT),
+            )
+            con.execute("INSERT OR IGNORE INTO integration_state(source) VALUES (?)", (key,))
+            if ok:
+                con.execute(
+                    "UPDATE integration_state SET last_ok_at = ?, fail_streak = 0 WHERE source = ?",
+                    (_now(), key),
+                )
+            else:
+                con.execute(
+                    "UPDATE integration_state SET last_error = ?, last_error_at = ?, "
+                    "fail_streak = COALESCE(fail_streak, 0) + 1 WHERE source = ?",
+                    (message, _now(), key),
+                )
+
+    def runs(self, key: str, limit: int = RUNS_KEPT) -> list[dict]:
+        """The newest sync attempts of one store, newest first."""
+        return [
+            dict(r)
+            for r in self.db.query(
+                "SELECT started_at, seconds, ok, auth, item_count, message FROM sync_runs "
+                "WHERE source = ? ORDER BY id DESC LIMIT ?",
+                (key, limit),
+            )
+        ]
+
     def mark(self, key: str, status: str, message: str | None) -> None:
         """Set an integration's status and message, keeping its last sync time."""
         self.db.execute(
@@ -134,6 +183,7 @@ class SyncService:
                 return False, "Already syncing."
             self._running.add(key)
         before = self.state(key)["status"]
+        started = time.time()
         try:
             imp = self.importer(key)
             items = imp.fetch(
@@ -150,17 +200,20 @@ class SyncService:
             for warning in getattr(imp, "warnings", []):
                 msg += f" {warning}"
             self._record(key, "ok", msg, count=len(items), synced=True)
+            self._log_run(key, started, True, msg, count=len(items))
             self.alert_change(key, before, "ok", msg)
             return True, msg
         except ImporterError as exc:
             status = "auth_error" if exc.auth else "error"
             self._record(key, status, str(exc))
+            self._log_run(key, started, False, str(exc), auth=exc.auth)
             self.alert_change(key, before, status, str(exc))
             return False, str(exc)
         except Exception as exc:  # keep the scheduler alive; never log secrets
             log.exception("Importer %s failed", key)
             msg = unexpected(exc)
             self._record(key, "error", msg)
+            self._log_run(key, started, False, msg)
             self.alert_change(key, before, "error", msg)
             return False, msg
         finally:
@@ -335,6 +388,7 @@ class SyncService:
         if not client.is_configured():
             return 0
         done = 0
+        started = time.time()
         try:
             for row in self.library.games_needing_metadata(limit, META_VERSION):
                 if self._stop.is_set():
@@ -367,10 +421,12 @@ class SyncService:
                 done += 1
                 time.sleep(0.3)  # IGDB allows 4 requests a second
             self._record(META_KEY, "ok", f"Fetched details for {done} games.", synced=True)
+            self._log_run(META_KEY, started, True, f"Fetched details for {done} games.", count=done)
         except ImporterError as exc:
             before = self.state(META_KEY)["status"]
             status = "auth_error" if exc.auth else "error"
             self._record(META_KEY, status, str(exc))
+            self._log_run(META_KEY, started, False, str(exc), auth=exc.auth)
             self.alert_change(META_KEY, before, status, str(exc))
         return done
 

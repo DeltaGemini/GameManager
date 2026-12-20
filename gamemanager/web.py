@@ -202,6 +202,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     # Store icons, for every template including fragments drawn on their own
     templates.env.globals.update(store_icon=store_icon, shop_icon=shop_icon, icon_href=ICON_SPRITE)
     templates.env.filters["when"] = lambda value: when(value, schedule_zone(settings))
+    templates.env.filters["until"] = lambda value: until(value, schedule_zone(settings))
     templates.env.filters["hours"] = hours
     templates.env.filters["day"] = day
     app.state.service = service
@@ -1157,15 +1158,87 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "phase": PLANNED[key].phase if key in PLANNED else None,
         }
 
+    def health_view(key: str) -> dict:
+        """Sync health for one store or IGDB: last success, last failure (kept
+        after a later success), failures in a row, login expiry and recent runs.
+        Times and messages only: never a token, key or account id."""
+        status = integration_status(key)
+        st = service.state(key)
+        login = None
+        if key in IMPORTERS:
+            imp = service.importer(key)
+            if isinstance(imp, LoginImporter):
+                login = imp.login_health()
+                if login and login["connected_at"]:
+                    login["signed_in_at"] = datetime.fromtimestamp(login["connected_at"], UTC).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    )
+        runs = service.runs(key)
+        streak = int(st.get("fail_streak") or 0)
+        if status in ("off", "planned", "manual"):
+            level = "off"
+        elif status in ("error", "auth_error") or (login and login["state"] == "expired"):
+            level = "err"
+        elif status == "setup":
+            level = "unset"  # never connected: not a problem, just unused
+        elif login and login["state"] == "soon":
+            level = "warn"
+        elif status == "ok":
+            level = "ok"
+        else:
+            level = "idle"  # connected but not synced yet, or syncing now
+        return {
+            "key": key,
+            "status": status,
+            "level": level,
+            "last_ok_at": st.get("last_ok_at"),
+            "last_error": st.get("last_error"),
+            "last_error_at": st.get("last_error_at"),
+            "streak": streak,
+            "login": login,
+            "runs": runs,
+            "never_worked": not st.get("last_ok_at") and not st.get("last_sync_at"),
+        }
+
+    def health_summary(health: list[dict]) -> dict:
+        counts = {"ok": 0, "err": 0, "warn": 0, "idle": 0, "unset": 0}
+        for h in health:
+            if h["level"] in counts:
+                counts[h["level"]] += 1
+        return counts
+
+    @app.get("/api/sync-health")
+    def sync_health_api():
+        """The Sync page's health view as JSON, for a monitor on the home network."""
+        out = {}
+        for key in [*IMPORTERS, META_KEY]:
+            h = health_view(key)
+            if h["level"] in ("off", "unset"):
+                continue
+            out[key] = {
+                "status": h["status"],
+                "health": h["level"],
+                "last_ok_at": h["last_ok_at"],
+                "last_error": h["last_error"],
+                "last_error_at": h["last_error_at"],
+                "failures_in_a_row": h["streak"],
+                "login": h["login"] and {"state": h["login"]["state"], "until": h["login"]["until"]},
+            }
+        return JSONResponse(out)
+
     @app.get("/sync", response_class=HTMLResponse)
     def sync_page(request: Request):
         cards = [integration_view(k) for k in SOURCE_ORDER]
+        meta = integration_view(META_KEY)
+        for c in [*cards, meta]:
+            c["health"] = health_view(c["key"])
         return render(
             request,
             "sync.html",
             page="sync",
             cards=cards,
-            meta=integration_view(META_KEY),
+            summary=health_summary([c["health"] for c in [*cards, meta]]),
+            meta=meta,
             manual_sources=[source_info(s) for s in MANUAL_SOURCES],
             schedule=schedule_text(),
             notify_on=service.notifier.configured,
@@ -1872,6 +1945,24 @@ def when(value: str | None, tz) -> str:
     else:
         ago = f"{secs // 86400} days ago"
     return f"{at.astimezone(tz):%a %d %b %H:%M} ({ago})"
+
+
+def until(value: float | None, tz) -> str:
+    """A future (or just passed) time given in epoch seconds, in the schedule's
+    time zone, with how long is left: "Mon 04 Jan 10:00 (in 15 days)"."""
+    if not value:
+        return ""
+    at = datetime.fromtimestamp(float(value), UTC)
+    secs = int((at - datetime.now(UTC)).total_seconds())
+    if secs < 0:
+        left = "passed"
+    elif secs < 5400:
+        left = f"in {max(1, secs // 60)} minutes"
+    elif secs < 172800:
+        left = f"in {round(secs / 3600)} hours"
+    else:
+        left = f"in {secs // 86400} days"
+    return f"{at.astimezone(tz):%a %d %b %Y %H:%M} ({left})"
 
 
 def _safe_back(back: str, fallback: str = "/sync") -> str:

@@ -6,7 +6,7 @@ controller instead of a cartridge, in cyan-to-purple instead of orange-to-purple
 same block letters. Shapes alone: no font and nobody's artwork.
 
     icon.svg              the full icon (home screens, the manifest)
-    favicon.svg           the browser tab's: the header's own pixel controller (base.html,
+    favicon.svg           the browser tab's: a pixel controller (base.html,
                           .rm-brand), in the default Midnight theme's colours
     icon-192.png, icon-512.png, apple-touch-icon.png (180, no transparency)
     favicon.ico           the same pixels at 16, 32 and 48 px, kept sharp
@@ -90,7 +90,20 @@ def icon() -> str:
 '''
 
 
-# The header logo (templates/base.html), pixel by pixel: 16x16, "bg" behind a controller in "fg"
+def header_logo() -> str:
+    """The header logo (templates/base.html): the icon's controller and GM, in the theme's own colours."""
+    return (
+        f'<svg class="rm-logo" viewBox="40 124 432 272" aria-hidden="true">'
+        f'<path d="{BODY}" class="logo-fg"></path>'
+        '<path d="M130 186 H162 V218 H194 V250 H162 V282 H130 V250 H98 V218 H130 Z" class="logo-bg"></path>'
+        '<circle cx="380" cy="198" r="17" class="logo-bg"></circle><circle cx="414" cy="234" r="17" class="logo-bg"></circle>'
+        '<circle cx="346" cy="234" r="17" class="logo-bg"></circle><circle cx="380" cy="270" r="17" class="logo-bg"></circle>'
+        '<rect x="204" y="176" width="104" height="76" rx="10" class="logo-bg"></rect>'
+        f'<g class="logo-fg">{letters(212.5, 187.5, 7.5)}</g></svg>'
+    )
+
+
+# The tab's icon, pixel by pixel: 16x16, "bg" behind a controller in "fg"
 TAB_BG, TAB_FG = "#14194f", "#ff6b9d"  # Midnight's --bg-tertiary and --accent-pink
 TAB_PIXELS = [  # (x, y, width, height, colour)
     (1, 4, 14, 8, "fg"),

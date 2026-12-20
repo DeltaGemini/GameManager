@@ -20,6 +20,7 @@ MANUAL_PREFIX = "manual:"
 PLAY_STATUSES = [("backlog", "Backlog"), ("playing", "Playing"), ("played", "Played"), ("dropped", "Dropped")]
 PLAY_STATUS_KEYS = frozenset(k for k, _ in PLAY_STATUSES)
 MAX_COLLECTION_NAME = 40
+MERGE_LOG_KEEP = 200  # merges remembered so they can be undone
 # Sources whose import lists every picture an entry has (RetroManager reads its
 # media folders each sync), so a picture missing from an import has been removed.
 WHOLE_IMAGE_SOURCES = frozenset({"retro"})
@@ -527,10 +528,11 @@ class Library:
         if keep_id == drop_id:
             return False
         with self.db.tx() as c:
-            if not c.execute("SELECT 1 FROM games WHERE id = ?", (keep_id,)).fetchone():
+            keep = c.execute("SELECT * FROM games WHERE id = ?", (keep_id,)).fetchone()
+            drop = c.execute("SELECT * FROM games WHERE id = ?", (drop_id,)).fetchone()
+            if not keep or not drop:
                 return False
-            if not c.execute("SELECT 1 FROM games WHERE id = ?", (drop_id,)).fetchone():
-                return False
+            snapshot = self._merge_snapshot(c, keep, drop)
             c.execute("UPDATE entries SET game_id = ? WHERE game_id = ?", (keep_id, drop_id))
             c.execute("UPDATE games SET parent_id = ? WHERE parent_id = ?", (keep_id, drop_id))
             # Your own lists and status go with the game you keep.
@@ -563,13 +565,205 @@ class Library:
             c.execute(
                 "UPDATE games SET store_checked_at = NULL, art_checked_at = NULL WHERE id = ?", (keep_id,)
             )
+            c.execute(
+                "INSERT INTO merge_log(keep_id, drop_id, keep_title, drop_title, snapshot) VALUES (?, ?, ?, ?, ?)",
+                (keep_id, drop_id, keep["title"], drop["title"], json.dumps(snapshot)),
+            )
+            c.execute(
+                "DELETE FROM merge_log WHERE id NOT IN (SELECT id FROM merge_log ORDER BY id DESC LIMIT ?)",
+                (MERGE_LOG_KEEP,),
+            )
         return True
+
+    @staticmethod
+    def _merge_snapshot(c: sqlite3.Connection, keep: sqlite3.Row, drop: sqlite3.Row) -> dict:
+        """What undoing a merge needs: the dropped game and which rows were its own."""
+
+        def rows(sql: str, game_id: int) -> list[dict]:
+            return [dict(r) for r in c.execute(sql, (game_id,))]
+
+        def keys(sql: str, game_id: int) -> list:
+            return [r[0] for r in c.execute(sql, (game_id,))]
+
+        keep_id, drop_id = keep["id"], drop["id"]
+        keep_cols = set(keys("SELECT collection_id FROM game_collections WHERE game_id = ?", keep_id))
+        keep_dlc = set(keys("SELECT name FROM known_dlc WHERE game_id = ?", keep_id))
+        keep_marks = set(keys("SELECT key FROM dlc_marks WHERE game_id = ?", keep_id))
+        drop_cols = keys("SELECT collection_id FROM game_collections WHERE game_id = ?", drop_id)
+        drop_dlc = rows("SELECT name, kind FROM known_dlc WHERE game_id = ?", drop_id)
+        drop_marks = keys("SELECT key FROM dlc_marks WHERE game_id = ?", drop_id)
+        alert = rows("SELECT * FROM price_alerts WHERE game_id = ?", drop_id)
+        keep_had_alert = bool(
+            c.execute("SELECT 1 FROM price_alerts WHERE game_id = ?", (keep_id,)).fetchone()
+        )
+        return {
+            "game": dict(drop),
+            "entries": keys("SELECT id FROM entries WHERE game_id = ?", drop_id),
+            "children": keys("SELECT id FROM games WHERE parent_id = ?", drop_id),
+            "collections": drop_cols,
+            "known_dlc": drop_dlc,
+            "dlc_marks": drop_marks,
+            "price_alert": alert[0] if alert else None,
+            "art_choices": rows("SELECT kind, source FROM art_choices WHERE game_id = ?", drop_id),
+            # Rows the merge adds to the kept game, taken off again on undo.
+            "added": {
+                "collections": [x for x in drop_cols if x not in keep_cols],
+                "known_dlc": [d["name"] for d in drop_dlc if d["name"] not in keep_dlc],
+                "dlc_marks": [k for k in drop_marks if k not in keep_marks],
+                "price_alert": bool(alert) and not keep_had_alert,
+                "play_status": keep["play_status"] is None and drop["play_status"] is not None,
+            },
+        }
+
+    def recent_merges(self, limit: int = 20) -> list[dict]:
+        """Merges that can still be undone, newest first."""
+        out = []
+        for r in self.db.query(
+            "SELECT m.id, m.keep_id, m.keep_title, m.drop_title, m.merged_at FROM merge_log m "
+            "JOIN games g ON g.id = m.keep_id ORDER BY m.id DESC LIMIT ?",
+            (limit,),
+        ):
+            out.append(dict(r))
+        return out
+
+    def undo_merge(self, merge_id: int) -> tuple[bool, str]:
+        """Split a merged game back into the two games it was.
+
+        The game merged away comes back with its entries, lists, price alert,
+        DLC marks and picture choices, and the pair is marked as kept separate
+        so it is not offered again. Entries a store has since stopped
+        reporting stay gone.
+        """
+        with self.db.tx() as c:
+            log = c.execute("SELECT * FROM merge_log WHERE id = ?", (merge_id,)).fetchone()
+            if not log:
+                return False, "That merge can no longer be undone."
+            keep_id = log["keep_id"]
+            if not c.execute("SELECT 1 FROM games WHERE id = ?", (keep_id,)).fetchone():
+                return False, f"“{log['keep_title']}” was merged again or removed. Undo that first."
+            snap = json.loads(log["snapshot"])
+            moved = (
+                [
+                    r[0]
+                    for r in c.execute(
+                        f"SELECT id FROM entries WHERE game_id = ? AND id IN ({','.join('?' * len(snap['entries']))})",
+                        (keep_id, *snap["entries"]),
+                    )
+                ]
+                if snap["entries"]
+                else []
+            )
+            if not moved:
+                c.execute("DELETE FROM merge_log WHERE id = ?", (merge_id,))
+                return (
+                    False,
+                    f"The stores no longer list “{log['drop_title']}”, so there is nothing to split off.",
+                )
+
+            have = {r["name"] for r in c.execute("PRAGMA table_info(games)")}
+            game = {k: v for k, v in snap["game"].items() if k in have}
+            game["art_checked_at"] = None
+            game["store_checked_at"] = None
+            if (
+                game.get("parent_id") is not None
+                and not c.execute("SELECT 1 FROM games WHERE id = ?", (game["parent_id"],)).fetchone()
+            ):
+                game["parent_id"] = None
+            if c.execute("SELECT 1 FROM games WHERE id = ?", (game["id"],)).fetchone():
+                del game["id"]  # a newer game took its number
+            cols = list(game)
+            cur = c.execute(
+                f"INSERT INTO games({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                [game[k] for k in cols],
+            )
+            new_id = cur.lastrowid
+
+            c.executemany("UPDATE entries SET game_id = ? WHERE id = ?", [(new_id, e) for e in moved])
+            c.executemany(
+                "UPDATE games SET parent_id = ? WHERE id = ? AND parent_id = ?",
+                [(new_id, g, keep_id) for g in snap["children"]],
+            )
+            c.executemany(
+                "INSERT OR IGNORE INTO game_collections(game_id, collection_id) "
+                "SELECT ?, id FROM collections WHERE id = ?",
+                [(new_id, x) for x in snap["collections"]],
+            )
+            c.executemany(
+                "INSERT OR IGNORE INTO known_dlc(game_id, name, kind) VALUES (?, ?, ?)",
+                [(new_id, d["name"], d["kind"]) for d in snap["known_dlc"]],
+            )
+            c.executemany(
+                "INSERT OR IGNORE INTO dlc_marks(game_id, key) VALUES (?, ?)",
+                [(new_id, k) for k in snap["dlc_marks"]],
+            )
+            c.executemany(
+                "INSERT OR IGNORE INTO art_choices(game_id, kind, source) VALUES (?, ?, ?)",
+                [(new_id, a["kind"], a["source"]) for a in snap["art_choices"]],
+            )
+            alert = snap.get("price_alert")
+            if alert:
+                alert = {**alert, "game_id": new_id}
+                c.execute(
+                    f"INSERT OR IGNORE INTO price_alerts({', '.join(alert)}) VALUES ({', '.join('?' * len(alert))})",
+                    list(alert.values()),
+                )
+
+            added = snap["added"]
+            c.executemany(
+                "DELETE FROM game_collections WHERE game_id = ? AND collection_id = ?",
+                [(keep_id, x) for x in added["collections"]],
+            )
+            c.executemany(
+                "DELETE FROM known_dlc WHERE game_id = ? AND name = ?",
+                [(keep_id, n) for n in added["known_dlc"]],
+            )
+            c.executemany(
+                "DELETE FROM dlc_marks WHERE game_id = ? AND key = ?",
+                [(keep_id, k) for k in added["dlc_marks"]],
+            )
+            if added["price_alert"]:
+                c.execute("DELETE FROM price_alerts WHERE game_id = ?", (keep_id,))
+            if added["play_status"]:
+                c.execute(
+                    "UPDATE games SET play_status = NULL WHERE id = ? AND play_status = ?",
+                    (keep_id, snap["game"]["play_status"]),
+                )
+            c.execute(
+                "UPDATE games SET store_checked_at = NULL, art_checked_at = NULL WHERE id = ?", (keep_id,)
+            )
+            lo, hi = sorted((keep_id, new_id))
+            c.execute(
+                "INSERT OR REPLACE INTO dupe_decisions(a_id, b_id, decision) VALUES (?, ?, 'separate')",
+                (lo, hi),
+            )
+            c.execute("DELETE FROM merge_log WHERE id = ?", (merge_id,))
+            # If every entry of the kept game came from the other one, it is empty now.
+            self._drop_if_orphan(c, keep_id)
+        return True, f"Undone. “{log['drop_title']}” is its own game again, and the pair is kept separate."
 
     def keep_separate(self, a_id: int, b_id: int) -> None:
         lo, hi = sorted((a_id, b_id))
         self.db.execute(
             "INSERT OR REPLACE INTO dupe_decisions(a_id, b_id, decision) VALUES (?, ?, 'separate')", (lo, hi)
         )
+
+    def kept_separate(self) -> list[dict]:
+        """Pairs you chose to keep apart, newest first. Pairs whose games are gone are tidied away."""
+        self.db.execute(
+            "DELETE FROM dupe_decisions WHERE a_id NOT IN (SELECT id FROM games) "
+            "OR b_id NOT IN (SELECT id FROM games)"
+        )
+        rows = self.db.query(
+            "SELECT d.a_id, d.b_id, a.title AS a_title, b.title AS b_title FROM dupe_decisions d "
+            "JOIN games a ON a.id = d.a_id JOIN games b ON b.id = d.b_id "
+            "WHERE d.decision = 'separate' ORDER BY d.rowid DESC"
+        )
+        return [dict(r) for r in rows]
+
+    def allow_pair_again(self, a_id: int, b_id: int) -> None:
+        """Forget a "keep separate" choice, so the pair can be offered again."""
+        lo, hi = sorted((a_id, b_id))
+        self.db.execute("DELETE FROM dupe_decisions WHERE a_id = ? AND b_id = ?", (lo, hi))
 
     def add_manual(self, title: str, source: str, status: str = "owned", platform: str | None = None) -> int:
         title = title.strip()

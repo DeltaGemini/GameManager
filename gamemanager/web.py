@@ -1045,7 +1045,14 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
 
     @app.get("/duplicates", response_class=HTMLResponse)
     def duplicates(request: Request):
-        return render(request, "duplicates.html", page="dupes", pairs=lib.duplicate_pairs())
+        return render(
+            request,
+            "duplicates.html",
+            page="dupes",
+            pairs=lib.duplicate_pairs(),
+            merges=lib.recent_merges(),
+            separate=lib.kept_separate(),
+        )
 
     @app.post("/duplicates/merge")
     def merge(keep: int = Form(...), drop: int = Form(...)):
@@ -1060,6 +1067,16 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
     def separate(a: int = Form(...), b: int = Form(...)):
         lib.keep_separate(a, b)
         return redirect("/duplicates", "Kept separate. This pair will not be suggested again.")
+
+    @app.post("/duplicates/undo")
+    def undo_merge(merge: int = Form(...)):
+        _, msg = lib.undo_merge(merge)
+        return redirect("/duplicates", msg)
+
+    @app.post("/duplicates/allow")
+    def allow_pair(a: int = Form(...), b: int = Form(...)):
+        lib.allow_pair_again(a, b)
+        return redirect("/duplicates", "Done. If the two still look alike, they are offered again below.")
 
     def integration_view(key: str) -> dict:
         status = integration_status(key)

@@ -10,7 +10,7 @@ import pytest
 
 from gamemanager.importers.base import ImporterError, ImportOptions
 from gamemanager.importers.login import extract_code
-from gamemanager.importers.xbox import safe_reason, title_images, tokens_from_address
+from gamemanager.importers.xbox import paste_problem, safe_reason, title_images, tokens_from_address
 
 from . import conftest
 from .conftest import (
@@ -21,7 +21,9 @@ from .conftest import (
     PSN_REFRESH,
     XBOX_ACCESS,
     XBOX_CODE,
+    XBOX_DEVICE_CODE,
     XBOX_REFRESH,
+    XBOX_USER_CODE,
     XBOX_USER_TOKEN,
     XBOX_XSTS,
 )
@@ -260,9 +262,9 @@ def test_xbox_sign_in_error_address(client, service):
     assert not token_file(service, "xbox").exists()
 
 
-def test_xbox_truncated_address(client, service):
-    r = connect_xbox(client, "https://login.live.com/oauth20_desktop.srf?lc=2057")
-    assert "doesn&#39;t look like" in r.text or "doesn't look like" in r.text
+def test_xbox_unrecognisable_paste(client, service):
+    r = connect_xbox(client, "https://example.invalid/nothing?here=1")
+    assert "doesn&#39;t look like" in r.text and "flash-err" in r.text
 
 
 def test_tokens_from_address_keeps_token_characters():
@@ -350,3 +352,137 @@ def test_console_tokens_never_shown_or_logged(client, service, caplog):
     db_dump = "\n".join(service.db._conn.iterdump())
     for secret in SECRETS:
         assert secret not in db_dump
+
+
+# ------------------------------------------------- Xbox: pasting, every way
+LONG_TOKEN = "EwB" + "Aa1%2b/_-" * 30  # made up; Microsoft's tokens are long like this
+
+
+@pytest.mark.parametrize(
+    "paste",
+    [
+        token_address(access=LONG_TOKEN),
+        # The phone wrapped it, or the keyboard added spaces and line breaks.
+        token_address(access=LONG_TOKEN)[:60] + "\n " + token_address(access=LONG_TOKEN)[60:],
+        # Percent-encoded once more (shared links, some copy tools).
+        "https%3A%2F%2Flogin.live.com%2Foauth20_desktop.srf%3Flc%3D2057%23access_token%3D"
+        + LONG_TOKEN.replace("%", "%25")
+        + "%26expires_in%3D86400",
+        # Only the part after #, or with # turned into ? or &.
+        "access_token=" + LONG_TOKEN + "&expires_in=86400",
+        "#access_token=" + LONG_TOKEN,
+        "https://login.live.com/oauth20_desktop.srf?lc=2057&access_token=" + LONG_TOKEN,
+        # In quotes or angle brackets.
+        "<" + token_address(access=LONG_TOKEN) + ">",
+        # As JSON, or the token alone.
+        json.dumps({"access_token": "EwB" + "Aa1+/_-" * 30, "expires_in": 3600}),
+        LONG_TOKEN,
+    ],
+)
+def test_tokens_from_address_every_form(paste):
+    found = tokens_from_address(paste)
+    assert found and found["access_token"] == "EwB" + "Aa1+/_-" * 30
+
+
+def test_paste_problems_are_explained():
+    assert "stopped before the sign-in part" in paste_problem(
+        "https://login.live.com/oauth20_desktop.srf?lc=2057"
+    )
+    assert "sign-in page itself" in paste_problem(
+        "https://login.live.com/oauth20_authorize.srf?client_id=1&response_type=token"
+    )
+    assert "GameManager's own address" in paste_problem("http://192.0.2.1:5001/settings?i=xbox")
+    assert paste_problem("hello") is None
+    assert tokens_from_address("short") is None
+
+
+def test_xbox_address_without_tokens_says_why(client, service):
+    r = connect_xbox(client, "https://login.live.com/oauth20_desktop.srf?lc=2057")
+    assert "stopped before the sign-in part" in r.text and "Get a sign-in code" in r.text
+    assert 'class="flash flash-err"' in r.text and 'role="alert"' in r.text
+
+
+def test_xbox_wrapped_address_connects(client, service):
+    url = token_address()
+    r = connect_xbox(client, url[:50] + "\r\n" + url[50:])
+    assert "Connected to Xbox" in r.text
+    assert 'class="flash"' in r.text and "flash-err" not in r.text
+
+
+def test_xbox_error_fragment(client, service):
+    r = connect_xbox(
+        client,
+        "https://login.live.com/oauth20_desktop.srf?lc=2057#error=invalid_scope"
+        "&error_description=The+provided+value+for+the+input+parameter+scope+is+not+valid.",
+    )
+    assert "invalid_scope" in r.text and "is not valid" in r.text and "flash-err" in r.text
+
+
+# ------------------------------------------------ Xbox: sign-in code (no copying)
+def start_code(client):
+    return client.post("/settings/device/xbox/start", follow_redirects=True)
+
+
+def test_xbox_settings_offer_sign_in_code(client):
+    page = client.get("/settings?i=xbox").text
+    assert "Get a sign-in code" in page and "Or sign in by pasting the address" in page
+
+
+def test_xbox_sign_in_code_connects(client, service):
+    conftest.CONSOLE["xbox_device"] = "authorization_pending"
+    page = start_code(client).text
+    assert XBOX_USER_CODE in page and f"microsoft.com/link?otc={XBOX_USER_CODE}" in page
+    assert XBOX_DEVICE_CODE not in page and "fake-cookie" not in page
+    assert "data-device-check" in page
+    pending = json.loads(token_file(service, "xbox-pending").read_text())
+    assert pending["device_code"] == XBOX_DEVICE_CODE and "MSPRequ=fake-cookie" in pending["cookie"]
+
+    r = client.post("/settings/device/xbox/check", headers={"Accept": "application/json"})
+    assert r.json() == {"state": "waiting"}
+    assert not token_file(service, "xbox").exists()
+    r = client.post("/settings/device/xbox/check", follow_redirects=True)
+    assert "seen the sign-in yet" in r.text and XBOX_USER_CODE in r.text
+
+    conftest.CONSOLE["xbox_device"] = "ok"
+    r = client.post("/settings/device/xbox/check", headers={"Accept": "application/json"})
+    body = r.json()
+    assert body["state"] == "done" and "Connected to Xbox" in body["msg"]
+    assert all("MSPRequ=fake-cookie" in c for c in conftest.CONSOLE["xbox_device_cookies"])
+    stored = json.loads(token_file(service, "xbox").read_text())
+    assert stored["access_token"] == XBOX_ACCESS and stored["refresh_token"] == XBOX_REFRESH
+    assert not token_file(service, "xbox-pending").exists()
+    assert "Hollow" not in json.dumps(stored)
+    page = client.get("/settings?i=xbox").text
+    assert "Disconnect" in page and "Get a sign-in code" not in page
+
+
+def test_xbox_sign_in_code_refused(client, service, caplog):
+    caplog.set_level(logging.WARNING)
+    start_code(client)
+    conftest.CONSOLE["xbox_device"] = "access_denied"
+    r = client.post("/settings/device/xbox/check", headers={"Accept": "application/json"})
+    assert r.json()["state"] == "error" and "cancelled" in r.json()["msg"]
+    assert not token_file(service, "xbox-pending").exists()
+    assert XBOX_DEVICE_CODE not in caplog.text
+    r = client.post("/settings/device/xbox/check", follow_redirects=True)
+    assert "ran out" in r.text and "flash-err" in r.text
+
+
+def test_xbox_sign_in_code_xbox_live_refuses(client, service):
+    conftest.CONSOLE["xsts_error"] = 2148916233
+    start_code(client)
+    r = client.post("/settings/device/xbox/check", follow_redirects=True)
+    assert "no Xbox profile" in r.text and "flash-err" in r.text
+    assert not token_file(service, "xbox").exists()
+    assert not token_file(service, "xbox-pending").exists()
+
+
+def test_xbox_sign_in_code_cancel(client, service):
+    start_code(client)
+    r = client.post("/settings/device/xbox/cancel", follow_redirects=True)
+    assert "cancelled" in r.text and XBOX_USER_CODE not in r.text
+    assert not token_file(service, "xbox-pending").exists()
+
+
+def test_sign_in_code_only_for_xbox(client):
+    assert client.post("/settings/device/psn/start").status_code == 404

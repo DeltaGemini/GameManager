@@ -427,3 +427,43 @@
   if (window.ResizeObserver) new ResizeObserver(relayout).observe(app);
   layout();
 })();
+
+// ------------------------------------------------------ sign-in codes
+// While Settings shows a sign-in code (Xbox), ask the server every few
+// seconds whether it was used, so the page finishes by itself. The Finish
+// button does the same without JavaScript.
+(function () {
+  var box = document.querySelector("[data-device-check]");
+  if (!box || !window.fetch) return;
+  var url = box.getAttribute("data-device-check");
+  var back = box.getAttribute("data-settings");
+  var wait = Math.max(3, parseInt(box.getAttribute("data-interval"), 10) || 5) * 1000;
+  var status = box.querySelector(".device-status");
+  function go(msg, err) {
+    var q = "&msg=" + encodeURIComponent(msg) + (err ? "&mt=err" : "");
+    window.location.assign(back + q);
+  }
+  var timer = null, busy = false;
+  function later(ms) { clearTimeout(timer); timer = setTimeout(check, ms); }
+  function check() {
+    if (busy) return;
+    if (document.hidden) { later(wait); return; }
+    busy = true;
+    fetch(url, { method: "POST", headers: { Accept: "application/json" }, credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : { state: "waiting" }; })
+      .then(function (res) {
+        busy = false;
+        if (res.state === "done") go(res.msg, false);
+        else if (res.state === "error") go(res.msg, true);
+        else later(wait);
+      })
+      .catch(function () {
+        busy = false;
+        if (status) status.textContent = "Can't reach GameManager just now; still trying.";
+        later(wait * 2);
+      });
+  }
+  later(wait);
+  // Back from the Microsoft tab: check straight away.
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) later(300); });
+})();

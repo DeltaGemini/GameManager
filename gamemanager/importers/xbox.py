@@ -30,12 +30,14 @@ app's client ID, if you would rather not use the Xbox app's.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
 from typing import Any
-from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode
 
+from ..vault import lock_for
 from .base import ExtraOption, ImportedItem, ImporterError, ImportOptions
 from .login import LoginImporter, extract_code
 
@@ -47,6 +49,10 @@ LIVE_SCOPE = "service::user.auth.xboxlive.com::MBI_SSL"
 ENTRA_SCOPE = "XboxLive.signin offline_access"
 AUTHORIZE_URL = "https://login.live.com/oauth20_authorize.srf"
 TOKEN_URL = "https://login.live.com/oauth20_token.srf"  # noqa: S105 - a URL, not a secret
+DEVICE_CODE_URL = "https://login.live.com/oauth20_connect.srf"
+DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+LINK_PAGE = "https://www.microsoft.com/link"
+PENDING_KEY = "xbox-pending"  # the sign-in code being waited on, while it lasts
 REDIRECT_URI = "https://login.live.com/oauth20_desktop.srf"
 USER_AUTH_URL = "https://user.auth.xboxlive.com/user/authenticate"
 XSTS_URL = "https://xsts.auth.xboxlive.com/xsts/authorize"
@@ -93,22 +99,74 @@ def safe_reason(body: Any, status: int) -> str:
     return text[:240]
 
 
+_TOKEN_KEYS = ("access_token", "refresh_token", "expires_in", "error", "error_description")
+# A bare Microsoft account token: long, with no spaces, as the access_token value is.
+_BARE_TOKEN = re.compile(r"^[A-Za-z0-9._~!*$+/=%-]{200,}$")
+
+
+def _clean_paste(pasted: str) -> str:
+    """What the user pasted, made comparable: no quotes or angle brackets
+    around it, no spaces or line breaks inside it (phones wrap long addresses
+    and some keyboards add them when pasting), and decoded once if the whole
+    address came back percent-encoded (as a shared or wrapped link can)."""
+    text = (pasted or "").strip().strip("\"'<>")
+    text = re.sub(r"\s+", "", text)
+    if "access_token=" not in text and re.search(r"access(_|%5f)token%3d", text, re.I):
+        text = unquote(text)
+    return text
+
+
 def tokens_from_address(pasted: str) -> dict[str, str] | None:
-    """The tokens in a pasted ``oauth20_desktop.srf#access_token=...`` address
-    (or just the part after #). None if there are none."""
-    text = (pasted or "").strip().strip("\"'")
-    if "access_token=" not in text:
+    """The tokens in a pasted ``oauth20_desktop.srf#access_token=...`` address,
+    in any form a browser or phone hands it over: the whole address, the part
+    after # (or ?, which some copy tools turn # into), spread over several
+    lines, percent-encoded once more, as JSON, or the bare access token.
+    None if there are none."""
+    text = _clean_paste(pasted)
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get("access_token"), str) and data["access_token"]:
+            return {k: str(data[k]) for k in _TOKEN_KEYS if data.get(k) not in (None, "")}
         return None
-    fragment = urlsplit(text).fragment if "#" in text else text.split("?", 1)[-1]
-    if "access_token=" not in fragment:  # some browsers turn # into ? when copying
-        fragment = text.split("#", 1)[-1].split("?", 1)[-1]
+    if "access_token=" not in text:
+        if "://" not in text and "&" not in text and "srf" not in text and _BARE_TOKEN.match(text):
+            return {"access_token": unquote(text)}
+        return None
+    # Everything from access_token= on, whatever came before it (#, ?, &).
+    start = text.index("access_token=")
     out: dict[str, str] = {}
-    for pair in fragment.split("&"):
+    for pair in re.split(r"[&#?]", text[start:]):
         name, _, value = pair.partition("=")
-        if name in ("access_token", "refresh_token", "expires_in", "error", "error_description"):
+        if name in _TOKEN_KEYS and name not in out:
             # unquote, not unquote_plus: a literal + in a token is part of it.
-            out[name] = unquote(value.strip())
+            out[name] = unquote(value)
     return out if out.get("access_token") else None
+
+
+def paste_problem(pasted: str) -> str | None:
+    """A plain explanation of why a pasted address holds no login, when it is
+    recognisably the wrong thing. None when it is not recognisable."""
+    text = _clean_paste(pasted).lower()
+    if not text:
+        return None
+    if "oauth20_desktop.srf" in text:
+        return (
+            "That is the right page, but the address stopped before the sign-in part "
+            "(the long bit after #access_token=). Some phone browsers leave it out when copying. "
+            "Use “Get a sign-in code” instead: it needs no copying."
+        )
+    if "oauth20_authorize.srf" in text or "login.live.com" in text or "login.microsoftonline.com" in text:
+        return (
+            "That is the address of Microsoft's sign-in page itself, from before signing in. "
+            "Sign in first, then copy the address of the blank page it ends on. "
+            "Or use “Get a sign-in code”, which needs no copying."
+        )
+    if "/settings" in text and ("xbox" in text or "msg=" in text):
+        return "That is GameManager's own address. Copy the address of the Microsoft tab instead."
+    return None
 
 
 _GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -178,12 +236,18 @@ class XboxImporter(LoginImporter):
     login_button = "Open Microsoft sign-in"
     paste_label = "Paste the whole address the browser ended on"
     code_name = "sign-in address"
+    device_steps = (
+        "Press “Get a sign-in code”. GameManager shows a short code and a link to microsoft.com/link.",
+        "Open the link on this phone or any other device, enter the code if asked, and sign in with the "
+        "Microsoft account you use on Xbox. Nothing needs copying back: this page finishes by itself.",
+    )
     login_steps = (
-        "Press “Open Microsoft sign-in”. It opens Microsoft's own page in a new tab, on this phone or PC.",
+        "Press “Open Microsoft sign-in”. It opens Microsoft's own page in a new tab.",
         "Sign in with the Microsoft account you use on Xbox. The tab then lands on a blank page whose "
         "address starts with login.live.com/oauth20_desktop.srf and contains access_token=.",
         "Copy that whole address from the address bar (it is long; select all of it), come back here, "
-        "paste it below and press Connect. Do it within the hour.",
+        "paste it below and press Connect. Do it within the hour. Some phone browsers cut the end off "
+        "when copying; if so, use the sign-in code above.",
     )
     notes = (
         "Unofficial: Microsoft publishes no API that lists the games an account bought. This reads "
@@ -224,6 +288,132 @@ class XboxImporter(LoginImporter):
             }
         )
         return f"{AUTHORIZE_URL}?{query}"
+
+    # --------------------------------------------------- sign in with a code
+    # Microsoft's "device code" sign-in, as prismarine-auth's live flow uses it
+    # with the same client: GameManager asks Microsoft for a short code, the
+    # user types it at microsoft.com/link on any phone or PC and signs in, and
+    # the server collects the login itself. Nothing has to be copied back.
+    def supports_device_code(self) -> bool:
+        return not self._own_app()
+
+    def device_pending(self) -> dict[str, Any] | None:
+        """The code being waited on (what Settings shows), or None."""
+        if not self.vault.available:
+            return None
+        try:
+            pending = self.vault.get(PENDING_KEY)
+        except (OSError, ValueError):
+            return None
+        if not pending or float(pending.get("expires_at") or 0) < time.time():
+            return None
+        code = str(pending.get("user_code") or "")
+        return {
+            "user_code": code,
+            "link": LINK_PAGE,
+            "link_with_code": f"{LINK_PAGE}?{urlencode({'otc': code})}",
+            "expires_at": float(pending["expires_at"]),
+            "interval": int(pending.get("interval") or 5),
+        }
+
+    def device_start(self) -> dict[str, Any]:
+        if not self.vault.available:
+            raise ImporterError("GameManager has no data folder to keep the login in (check GM_DB_PATH).")
+        resp = self.request(
+            "POST",
+            DEVICE_CODE_URL,
+            "a sign-in code",
+            data={"client_id": self._client_id(), "scope": self._scope(), "response_type": "device_code"},
+            headers={"Accept": "application/json"},
+        )
+        body = self._json_or_none(resp)
+        if resp.status_code >= 400 or not isinstance(body, dict) or not body.get("device_code"):
+            reason = safe_reason(body, resp.status_code)
+            log.warning("Microsoft gave no Xbox sign-in code (HTTP %s): %s", resp.status_code, reason)
+            raise ImporterError(
+                f"Microsoft didn't give a sign-in code (Microsoft said: {reason}). "
+                "Try again, or use “Open Microsoft sign-in” and paste the address instead.",
+                auth=True,
+            )
+        try:
+            lifetime = max(60.0, min(float(body.get("expires_in") or 900), 3600.0))
+            interval = max(1, min(int(body.get("interval") or 5), 60))
+        except (TypeError, ValueError):
+            lifetime, interval = 900.0, 5
+        pending = {
+            "device_code": str(body["device_code"]),
+            "user_code": str(body.get("user_code") or ""),
+            # Microsoft ties the code to a cookie that has to come back with each check.
+            "cookie": "; ".join(f"{k}={v}" for k, v in resp.cookies.items()),
+            "interval": interval,
+            "expires_at": time.time() + lifetime,
+        }
+        with lock_for(f"token:{PENDING_KEY}"):
+            self.vault.put(PENDING_KEY, pending)
+        return self.device_pending() or {}
+
+    def device_cancel(self) -> None:
+        if self.vault.available:
+            with lock_for(f"token:{PENDING_KEY}"):
+                self.vault.delete(PENDING_KEY)
+
+    def device_check(self) -> str | None:
+        """Asks Microsoft once whether the code was used. None while it waits;
+        the "Connected" message once the login is checked and kept. Raises
+        ImporterError (and forgets the code) when Microsoft says no."""
+        with lock_for(f"token:{PENDING_KEY}"):
+            pending = self.vault.get(PENDING_KEY) if self.vault.available else None
+        if not pending or float(pending.get("expires_at") or 0) < time.time():
+            self.device_cancel()
+            raise ImporterError(
+                "The sign-in code ran out before it was used. Press “Get a sign-in code” for a new one.",
+                auth=True,
+            )
+        headers = {"Accept": "application/json"}
+        if pending.get("cookie"):
+            headers["Cookie"] = str(pending["cookie"])
+        resp = self.request(
+            "POST",
+            TOKEN_URL,
+            "the sign-in",
+            params={"client_id": self._client_id()},
+            data={
+                "client_id": self._client_id(),
+                "device_code": str(pending["device_code"]),
+                "grant_type": DEVICE_GRANT,
+            },
+            headers=headers,
+        )
+        body = self._json_or_none(resp)
+        if isinstance(body, dict) and body.get("access_token"):
+            tokens = self._tokens(body)
+            self._pending = tokens
+            try:
+                msg = LoginImporter.complete_login(self, "device code")
+            finally:
+                self._pending = None
+                self.device_cancel()  # a code works once, whatever Xbox Live said
+            if not tokens.get("refresh_token"):
+                msg += " Microsoft gave no refresh token, so you will need to connect again in about a day."
+            return msg
+        error = str(body.get("error") or "") if isinstance(body, dict) else ""
+        if error in ("authorization_pending", "slow_down"):
+            return None
+        reason = safe_reason(body, resp.status_code)
+        log.warning("Microsoft refused the Xbox sign-in code (HTTP %s): %s", resp.status_code, reason)
+        self.device_cancel()
+        if error in ("expired_token", "bad_verification_code"):
+            raise ImporterError(
+                "The sign-in code ran out before it was used. Press “Get a sign-in code” for a new one.",
+                auth=True,
+            )
+        if error in ("access_denied", "authorization_declined"):
+            raise ImporterError(
+                f"The sign-in was cancelled on Microsoft's page (Microsoft said: {reason}).", auth=True
+            )
+        raise ImporterError(
+            f"Microsoft didn't finish the sign-in (Microsoft said: {reason}). Try again.", auth=True
+        )
 
     def _token_call(self, form: dict[str, str], what: str) -> dict[str, Any]:
         resp = self.request(
@@ -272,10 +462,11 @@ class XboxImporter(LoginImporter):
         """Takes the address from Microsoft's sign-in, checks the login with
         Xbox Live before keeping it, and says exactly what went wrong if not."""
         found = tokens_from_address(pasted)
-        if found is None and "error=" in (pasted or "") and "code=" not in (pasted or ""):
+        text = _clean_paste(pasted)
+        if found is None and "error=" in text and "code=" not in text:
             query = dict(
                 (k, unquote(v.replace("+", " ")))
-                for k, _, v in (p.partition("=") for p in re.split(r"[?#&]", pasted.strip()))
+                for k, _, v in (p.partition("=") for p in re.split(r"[?#&]", text))
                 if k in ("error", "error_description")
             )
             reason = safe_reason(query, 0)
@@ -284,6 +475,10 @@ class XboxImporter(LoginImporter):
                 f"Microsoft's sign-in page reported a problem (Microsoft said: {reason}). Try again.",
                 auth=True,
             )
+        if found is None and not extract_code(text, self.code_field):
+            problem = paste_problem(pasted)
+            if problem:
+                raise ImporterError(problem, auth=True)
         if found is not None:
             self._pending = self._tokens(found)
         try:

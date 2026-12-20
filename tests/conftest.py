@@ -188,7 +188,10 @@ XBOX_USER_TOKEN = "fake-xbl-user-token"
 XBOX_XSTS = "fake-xsts-token"
 XBOX_UHS = "1234567890"
 XBOX_XUID = "2535400000000000"
+XBOX_USER_CODE = "FAKE1234"
+XBOX_DEVICE_CODE = "fake-device-code"
 CONSOLE = {
+    "xbox_device": "ok",
     "psn_hash_changed": False,
     "xsts_error": 0,
     "psn_requests": [],
@@ -258,8 +261,39 @@ def psn_handler(request: httpx.Request) -> httpx.Response:
 
 def xbox_handler(request: httpx.Request) -> httpx.Response:
     host = request.url.host
+    if host == "login.live.com" and request.url.path == "/oauth20_connect.srf":
+        form = dict(httpx.QueryParams(request.content.decode()))
+        if form.get("response_type") != "device_code" or not form.get("client_id") or not form.get("scope"):
+            return httpx.Response(400, json={"error": "invalid_request", "error_description": "Bad request."})
+        return httpx.Response(
+            200,
+            json={
+                "user_code": XBOX_USER_CODE,
+                "device_code": XBOX_DEVICE_CODE,
+                "verification_uri": "https://www.microsoft.com/link",
+                "expires_in": 900,
+                "interval": 5,
+            },
+            headers={"Set-Cookie": "MSPRequ=fake-cookie; path=/; secure"},
+        )
     if host == "login.live.com" and request.url.path == "/oauth20_token.srf":
         form = dict(httpx.QueryParams(request.content.decode()))
+        if form.get("grant_type") == "urn:ietf:params:oauth:grant-type:device_code":
+            CONSOLE.setdefault("xbox_device_cookies", []).append(request.headers.get("cookie", ""))
+            state = CONSOLE["xbox_device"]
+            if form.get("device_code") != XBOX_DEVICE_CODE or state == "expired":
+                return httpx.Response(400, json={"error": "expired_token", "error_description": "Expired."})
+            if state in ("authorization_pending", "access_denied"):
+                return httpx.Response(400, json={"error": state, "error_description": "Not yet " + state})
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": XBOX_ACCESS,
+                    "expires_in": 86400,
+                    "refresh_token": XBOX_REFRESH,
+                    "token_type": "bearer",
+                },
+            )
         good = (form.get("grant_type") == "authorization_code" and form.get("code") == XBOX_CODE) or (
             form.get("grant_type") == "refresh_token" and form.get("refresh_token") == XBOX_REFRESH
         )
@@ -468,6 +502,7 @@ def reset_broken():
     for k in BROKEN:
         BROKEN[k] = False
     CONSOLE.update(
+        xbox_device="ok",
         psn_hash_changed=False,
         xsts_error=0,
         psn_requests=[],
@@ -475,6 +510,7 @@ def reset_broken():
         psn_addons_broken=False,
     )
     CONSOLE.pop("xbox_refresh_forms", None)
+    CONSOLE.pop("xbox_device_cookies", None)
     PICTURE_REQUESTS.clear()
     RETRO_MEDIA.clear()
     NINTENDO_SEARCHES.clear()

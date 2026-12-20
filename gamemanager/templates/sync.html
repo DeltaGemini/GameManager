@@ -9,9 +9,35 @@
   </div>
   <p class="page-intro">Importers run on the home server on a schedule, so the library is there even when the gaming PC is off.</p>
   <p class="small muted" role="status">{{ schedule }} <a class="linkbtn" href="/settings?i=general">Change</a>{% if not notify_on %} · <a class="linkbtn" href="/settings?i=notifications">Get alerts on your phone</a>{% endif %}</p>
+  <div class="panel health-summary" role="group" aria-labelledby="health-h">
+    <h2 id="health-h" class="panel-title">Health</h2>
+    <ul class="health-counts">
+      <li><span class="status st-ok">{{ summary.ok }}</span> working</li>
+      <li><span class="status st-err">{{ summary.err }}</span> failing or signed out</li>
+      <li><span class="status st-warn">{{ summary.warn }}</span> login runs out soon</li>
+      <li><span class="status st-idle">{{ summary.idle }}</span> connected, not synced yet</li>
+    </ul>
+    {% if summary.unset %}<p class="small muted">{{ summary.unset }} more {{ "is" if summary.unset == 1 else "are" }} not set up.</p>{% endif %}
+    {% set attention = (cards + [meta]) | selectattr("health.level", "in", ["err", "warn", "idle"]) | rejectattr("health.status", "equalto", "busy") | list %}
+    {% if attention %}
+    <ul class="health-list">
+      {% for c in attention %}
+      <li><a href="#card-{{ c.key }}">{{ src_icon(c.key) }}{{ c.info.label }}</a>: <span class="{% if c.health.level == 'err' %}txt-err{% else %}muted{% endif %}">
+        {%- if c.health.login and c.health.login.state == 'expired' %}the login has expired.
+        {%- elif c.status_cls == 'err' %}{{ c.state.message or c.status }}
+        {%- elif c.health.level == 'idle' %}connected but not synced yet. Press Sync now on its card to check it works.
+        {%- else %}the login runs out {{ c.health.login.until | until }}.{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="small muted">Nothing needs you right now.</p>
+    {% endif %}
+  </div>
+
   <div class="cards">
     {% for c in cards + [meta] %}
-    <div class="panel card">
+    {% set h = c.health %}
+    <div class="panel card" id="card-{{ c.key }}">
       <div class="card-head">
         <span class="card-title">{{ src_icon(c.key) }}{{ c.info.label }}</span>
         <span class="status st-{{ c.status_cls }}">{{ c.status }}</span>
@@ -19,6 +45,32 @@
       <div class="small">{{ c.method }}</div>
       <div class="small muted metarow">{% if c.count is not none %}<span>{{ c.count }} game{{ "" if c.count == 1 else "s" }}</span>{% endif %}<span>Last synced: {% if c.state.last_sync_at %}{{ c.state.last_sync_at | when }}{% else %}never{% endif %}</span></div>
       {% if c.state.message and c.status_cls in ('err', 'ok') and not c.planned %}<div class="small {% if c.status_cls == 'err' %}txt-err{% else %}muted{% endif %}">{{ c.state.message }}</div>{% endif %}
+      {% if h.level not in ('off', 'unset') %}
+      <dl class="health small">
+        {% if h.last_ok_at %}<div><dt>Last worked</dt><dd>{{ h.last_ok_at | when }}</dd></div>{% endif %}
+        {% if h.login %}
+        <div><dt>Login</dt><dd class="{% if h.login.state == 'expired' %}txt-err{% elif h.login.state == 'soon' %}txt-warn{% endif %}">
+          {%- if h.login.state == 'renews' %}renews itself at each sync
+          {%- elif h.login.state == 'expired' %}expired {{ h.login.until | until }}. Connect again in Settings.
+          {%- elif h.login.until %}lasts until {{ h.login.until | until }}{% if h.login.state == 'soon' %}. Connect again before then.{% endif %}
+          {%- else %}connected{% endif %}
+          {%- if h.login.signed_in_at %} <span class="muted">· signed in {{ h.login.signed_in_at | when }}</span>{% endif %}</dd></div>
+        {% endif %}
+        {% if h.streak > 1 %}<div><dt>Failures</dt><dd class="txt-err">{{ h.streak }} syncs in a row</dd></div>{% endif %}
+        {% if h.last_error and (c.status_cls != 'err' or h.last_error != c.state.message) %}<div><dt>Last problem</dt><dd>{{ h.last_error_at | when }}: <span class="muted">{{ h.last_error }}</span></dd></div>{% endif %}
+        {% if c.configured and h.never_worked and h.status not in ('busy',) %}<div><dt>Not tried yet</dt><dd>Press Sync now to check {% if h.login %}the login{% else %}the connection{% endif %} works.</dd></div>{% endif %}
+      </dl>
+      {% if h.runs %}
+      <details class="runs small">
+        <summary>Recent syncs ({{ h.runs | length }})</summary>
+        <ol>
+          {% for r in h.runs %}
+          <li><span class="status st-{{ 'ok' if r.ok else 'err' }}">{{ 'OK' if r.ok else ('LOGIN' if r.auth else 'FAILED') }}</span> {{ r.started_at | when }}{% if r.item_count is not none %} · {{ r.item_count }} item{{ "" if r.item_count == 1 else "s" }}{% endif %}{% if r.seconds is not none %} · {{ r.seconds }} s{% endif %}<div class="muted">{{ r.message }}</div></li>
+          {% endfor %}
+        </ol>
+      </details>
+      {% endif %}
+      {% endif %}
       <div class="actions">
         {% if not c.planned and c.configured and c.status != 'OFF' %}
         <form method="post" action="/sync/{{ c.key }}"><input type="hidden" name="back" value="/sync"><button class="btn btn-secondary btn-small" type="submit"{% if c.status == 'SYNCING' %} disabled{% endif %}>{% if c.status == 'SYNCING' %}Syncing…{% else %}Sync now{% endif %}</button></form>

@@ -151,11 +151,31 @@ CREATE TABLE IF NOT EXISTS integration_state (
     last_sync_at TEXT,
     last_count INTEGER
 );
+
+-- One row per sync attempt of a store or IGDB, for the Sync page's health view.
+-- Only the newest few per source are kept (see sync.RUNS_KEPT).
+CREATE TABLE IF NOT EXISTS sync_runs (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL,
+    started_at TEXT NOT NULL,                   -- UTC
+    seconds REAL,
+    ok INTEGER NOT NULL,                        -- 1 worked, 0 failed
+    auth INTEGER NOT NULL DEFAULT 0,            -- 1 = failed because the login or key was refused
+    item_count INTEGER,
+    message TEXT
+);
+CREATE INDEX IF NOT EXISTS sync_runs_source ON sync_runs(source, id);
 """
 
 
 # Columns added after the first release, for databases made before them.
 MIGRATIONS = {
+    "integration_state": {
+        "last_ok_at": "TEXT",  # UTC of the last sync that worked
+        "last_error": "TEXT",  # the last failure's message, kept after a later success
+        "last_error_at": "TEXT",  # UTC of that failure
+        "fail_streak": "INTEGER",  # failed syncs in a row; 0 after one works
+    },
     "entries": {
         "images": "TEXT",  # JSON {kind: url} the store gave for this entry
         "playtime_minutes": "INTEGER",  # time played, where the source reports it

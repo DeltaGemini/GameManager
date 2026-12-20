@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, cover with context %}
+{% from "_macros.html" import badge, chips, cover with context %}
 {% block title %}Pick for me · GameManager{% endblock %}
 {% block content %}
 <section aria-labelledby="page-h" class="page narrow">
@@ -35,7 +35,7 @@
       <p class="rowlabel">Tonight, try</p>
       <h2 class="gd-title" id="pick-title">{{ chosen.title }}</h2>
       <p class="muted">{{ tile.sub }}{% if chosen.year %} · {{ chosen.year }}{% endif %}</p>
-      <div class="badges">{% for s in chosen.owned_sources %}{{ badge(s) }}{% endfor %}{% if chosen.play_status %}<span class="badge play play-{{ chosen.play_status }}">{{ chosen.play_status|upper }}</span>{% endif %}</div>
+      <div class="badges">{{ chips(chosen.owned_chips) }}{% if chosen.play_status %}<span class="badge play play-{{ chosen.play_status }}">{{ chosen.play_status|upper }}</span>{% endif %}</div>
       {% if chosen.description %}<p class="gd-desc pick-desc">{{ chosen.description|truncate(320) }}</p>{% endif %}
       <div class="actions">
         <a class="btn btn-primary" href="/game/{{ chosen.id }}">Open the game</a>

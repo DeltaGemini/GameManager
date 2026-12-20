@@ -127,3 +127,34 @@ def test_duplicates_skip_sequels_across_stores(service):
     assert [(p["keep"].title, p["drop"].title) for p in pairs] == [
         ("Cobalt Frontier V", "Cobalt Frontier V Enhanced")
     ]
+
+
+def test_retromanager_chips_show_the_system(service):
+    service.sync("retro")
+    lib = service.library
+    by_title = {g.title: g for g in lib.all_games()}
+    assert [c["text"] for c in by_title["Paper Comet"].chips] == ["RM - SNES"]
+    assert by_title["Paper Comet"].owned_chips == by_title["Paper Comet"].chips
+    # Owned on a second system: one chip each, in order.
+    game = by_title["Paper Comet"]
+    service.db.execute(
+        "INSERT INTO entries(game_id, source, external_id, title, status, platform) "
+        "VALUES (?, 'retro', 'megadrive/Paper Comet.md', 'Paper Comet', 'owned', 'Sega Mega Drive')",
+        (game.id,),
+    )
+    again = service.library.get(game.id)
+    assert [c["text"] for c in again.chips] == ["RM - MD", "RM - SNES"]
+
+
+def test_retromanager_entry_without_a_system_keeps_the_plain_chip(service):
+    service.sync("retro")
+    game = next(g for g in service.library.all_games() if g.title == "Paper Comet")
+    service.db.execute("UPDATE entries SET external_id = 'Paper Comet.sfc' WHERE game_id = ?", (game.id,))
+    assert [c["text"] for c in service.library.get(game.id).chips] == ["RETRO"]
+
+
+def test_chips_and_check_use_rm_system_names(client):
+    client.post("/sync/retro")
+    assert "RM - SNES" in client.get("/?own=all&group=retro").text
+    hit = client.get("/api/check", params={"q": "paper comet"}).json()["hits"][0]
+    assert hit["sources"] == ["RM - SNES"]

@@ -28,10 +28,10 @@ STEAM_DLC = [
     ("2002", "Last Ember Keep: Embers of the North", "1012"),
 ]
 RETRO = [
-    ("snes:paper-comet", "Paper Comet", "16-bit console", 1994),
-    ("gb:dungeon-ledger", "Dungeon Ledger", "Handheld", 1991),
-    ("psx:crystal-fathom", "Crystal Fathom", "32-bit console", 1997),
-    ("nes:pixel-brigade", "Pixel Brigade", "8-bit console", 1989),
+    ("snes/paper-comet", "Paper Comet", "16-bit console", 1994),
+    ("gb/dungeon-ledger", "Dungeon Ledger", "Handheld", 1991),
+    ("psx/crystal-fathom", "Crystal Fathom", "32-bit console", 1997),
+    ("nes/pixel-brigade", "Pixel Brigade", "8-bit console", 1989),
 ]
 MANUAL = [
     ("Hollow Lantern", "switch"),

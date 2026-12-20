@@ -175,7 +175,9 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 }
 .filter-input:focus, select:focus, .field input:focus, .genrow input:focus { border-color: var(--accent-pink); }
 .genrow input[type="time"] { color-scheme: light dark; }
-.genrow input[list] { max-width: 16rem; }
+.gm-tz-pick { display: flex; flex-direction: column; gap: 6px; width: min(20rem, 100%); }
+.gm-tz-pick select, .gm-tz-pick input { width: 100%; max-width: none; }
+@media (max-width: 760px) { .genrow.gm-tz { flex-direction: column; align-items: stretch; } .gm-tz-pick { width: 100%; } }
 ::placeholder { color: var(--text-secondary); opacity: 1; }
 
 /* Chips (RetroManager's status chips), for filters */

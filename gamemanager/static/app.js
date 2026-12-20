@@ -233,6 +233,48 @@
   });
 })();
 
+// Settings › General: a search box over the time zone list. The list itself
+// is a plain <select>, so phones show their own picker; typing narrows it.
+(function () {
+  var sel = document.getElementById("gm-tz");
+  var box = document.getElementById("gm-tz-filter");
+  if (!sel || !box) return;
+  var groups = Array.prototype.map.call(sel.querySelectorAll("optgroup"), function (g) {
+    return { label: g.label, options: Array.prototype.slice.call(g.querySelectorAll("option")) };
+  });
+  var first = sel.options[0];
+  function norm(t) { return t.toLowerCase().replace(/[_/()]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function apply() {
+    var words = norm(box.value).split(" ").filter(Boolean);
+    var chosen = sel.value;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    sel.appendChild(first);
+    var shown = 0, firstMatch = null;
+    groups.forEach(function (g) {
+      var keep = g.options.filter(function (o) {
+        if (o.value === chosen) return true;
+        var hay = norm(g.label + " " + o.value + " " + o.textContent);
+        return words.every(function (w) { return hay.indexOf(w) >= 0; });
+      });
+      if (!keep.length) return;
+      var og = document.createElement("optgroup");
+      og.label = g.label;
+      keep.forEach(function (o) {
+        og.appendChild(o);
+        if (o.value !== chosen) { shown++; if (!firstMatch) firstMatch = o; }
+      });
+      sel.appendChild(og);
+    });
+    sel.value = chosen;
+    if (words.length && shown === 1 && firstMatch) sel.value = firstMatch.value;
+  }
+  box.hidden = false;
+  box.addEventListener("input", apply);
+  box.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); sel.focus(); }
+  });
+})();
+
 // Store prices: "Check prices" and "Check again" fetch just the prices and put
 // them in place. Without JavaScript the same links load the whole page.
 (function () {

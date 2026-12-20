@@ -28,6 +28,10 @@ EDITION_WORDS = {
     "cut",
     "collectors",
     "anniversary",
+    "special",
+    "legendary",
+    "hd",
+    "legacy",
 }
 
 
@@ -53,25 +57,122 @@ def similarity(a: str, b: str) -> float:
     return SequenceMatcher(None, loose_key(a), loose_key(b)).ratio()
 
 
-def duplicate_reason(a: str, b: str) -> tuple[int, str] | None:
-    """Return (score 0-100, reason) if two titles look like the same game."""
-    if strict_key(a) == strict_key(b):
-        return 98, "Same title, different capitals or punctuation"
-    la, lb = loose_key(a), loose_key(b)
-    if la and la == lb:
-        return 92, "Same title apart from an edition name"
-    if la and lb and (la.startswith(lb + " ") or lb.startswith(la + " ")) and min(len(la), len(lb)) >= 6:
-        return 80, "One title extends the other"
-    if min(len(la), len(lb)) < 6:
+# Words that make a title a different product, not another copy of the game:
+# "Game" and "Game Remake" or "Game Demo" should never be merged.
+DISTINCT_WORDS = {
+    "remake",
+    "reboot",
+    "demo",
+    "prologue",
+    "playtest",
+    "beta",
+    "alpha",
+    "soundtrack",
+    "ost",
+    "artbook",
+    "dlc",
+    "expansion",
+    "season",
+    "pass",
+    "vr",
+    "server",
+    "editor",
+    "sdk",
+    "tools",
+}
+
+_YEAR_IN_BRACKETS = re.compile(r"[(\[]\s*((?:19|20)\d\d)\s*[)\]]")
+
+
+def _split_year(title: str) -> tuple[str, int | None]:
+    """'Tomb Raider (2013)' -> ('Tomb Raider', 2013). Stores add the year to tell
+    a reboot from the original, so it counts as the release year, not a number."""
+    m = _YEAR_IN_BRACKETS.search(title)
+    if not m:
+        return title, None
+    return (title[: m.start()] + title[m.end() :]).strip(), int(m.group(1))
+
+
+def _numerals(key: str) -> str:
+    """Roman numerals as digits, so 'grand theft auto v' equals 'grand theft auto 5'."""
+    return " ".join(_ROMAN.get(w, w) for w in key.split())
+
+
+def _close_word(a: str, b: str) -> bool:
+    """A one-letter typo in a longer word: 'Baldurs' / 'Baldur's', 'Colour' / 'Color'."""
+    if a == b:
+        return True
+    if a.isdigit() or b.isdigit() or min(len(a), len(b)) < 5:
+        return False
+    return levenshtein(a, b) <= 1
+
+
+def duplicate_reason(
+    a: str,
+    b: str,
+    *,
+    year_a: int | None = None,
+    year_b: int | None = None,
+    igdb_a: int | None = None,
+    igdb_b: int | None = None,
+) -> tuple[int, str] | None:
+    """Return (score 0-100, reason) if two titles look like the same game.
+
+    Games in one series share most of their title, so a fuzzy "looks alike"
+    test flags sequels ("Grand Theft Auto V" and "IV"). Instead a pair has to
+    pass every one of these:
+
+    * IGDB, when both games were looked up there, decides: the same id is the
+      same game, and different ids are different games unless the titles only
+      differ by an edition name ("Skyrim" and "Skyrim Special Edition" have
+      their own IGDB pages but are still one game to keep).
+    * Sequel numbers must agree, Roman or not ("V" = "5", "IV" is not "V").
+    * Any other word must agree too: a subtitle ("Origins", "Unity") or a word
+      such as "Remake" or "Demo" makes it another game. Only edition names
+      (Definitive, GOTY, Enhanced, Remastered...) and spelling slips are let go.
+    * Release years far apart point to a remake or reboot under the same name.
+    """
+    if igdb_a and igdb_b and igdb_a == igdb_b:
+        return 99, "Same game on IGDB"
+    ta, ya = _split_year(a)
+    tb, yb = _split_year(b)
+    year_a, year_b = ya or year_a, yb or year_b
+    if title_numbers(ta) != title_numbers(tb):
         return None
-    # The full comparison is slow; skip pairs that cannot reach 0.9 anyway.
-    m = SequenceMatcher(None, la, lb)
-    if m.real_quick_ratio() < 0.9 or m.quick_ratio() < 0.9:
+    wa, wb = set(strict_key(ta).split()), set(strict_key(tb).split())
+    if (wa & DISTINCT_WORDS) != (wb & DISTINCT_WORDS):
         return None
-    ratio = m.ratio()
-    if ratio >= 0.9:
-        return int(ratio * 100), "Very similar titles"
-    return None
+
+    la, lb = _numerals(loose_key(ta)), _numerals(loose_key(tb))
+    if not la or not lb:
+        return None
+    if strict_key(ta) == strict_key(tb):
+        found = (98, "Same title, different capitals or punctuation")
+    elif _numerals(strict_key(ta)) == _numerals(strict_key(tb)):
+        found = (96, "Same title, one writes the number in Roman numerals")
+    elif la == lb:
+        found = (92, "Same title apart from an edition name")
+    elif la.replace(" ", "") == lb.replace(" ", ""):
+        found = (90, "Same title apart from spaces, apostrophes or an edition name")
+    else:
+        xa, xb = la.split(), lb.split()
+        if (
+            len(xa) != len(xb)
+            or len(la) < 6
+            or not all(_close_word(p, q) for p, q in zip(xa, xb, strict=True))
+        ):
+            return None
+        found = (85, "Same title apart from a spelling slip")
+
+    if igdb_a and igdb_b and found[0] <= 85:
+        return None  # IGDB knows them as two games and the titles differ in more than edition
+    if igdb_a and igdb_b:
+        found = (found[0] - 15, found[1] + "; IGDB lists them as separate releases")
+    if year_a and year_b and abs(year_a - year_b) > 2:
+        # Same name, years apart: a remake or reboot ("Tomb Raider" 1996 and
+        # 2013), or an edition sold much later. Show it, but lower down.
+        found = (found[0] - 30, found[1] + f"; released {min(year_a, year_b)} and {max(year_a, year_b)}")
+    return found
 
 
 def matches_query(query: str, *fields: str) -> bool:
@@ -105,10 +206,11 @@ _ROMAN = {
 }
 
 
-def title_numbers(title: str) -> list[str]:
+@lru_cache(maxsize=65536)
+def title_numbers(title: str) -> tuple[str, ...]:
     """The numbers in a title (Roman numerals counted), which must agree for a match."""
     words = re.findall(r"[a-z0-9]+", strict_key(title))
-    return [_ROMAN.get(w, w).lstrip("0") or "0" for w in words if w.isdigit() or w in _ROMAN]
+    return tuple(_ROMAN.get(w, w).lstrip("0") or "0" for w in words if w.isdigit() or w in _ROMAN)
 
 
 def title_score(candidate: str, title: str) -> float:

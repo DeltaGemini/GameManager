@@ -131,8 +131,14 @@ def country_of(value: Any) -> str | None:
     return text.upper() if re.fullmatch(r"[A-Za-z]{2}", text) else None
 
 
-def platform_name(code: Any) -> str:
-    return PLATFORMS.get(str(code or "").upper(), "Switch")
+def platform_name(code: Any) -> str | None:
+    """Switch or Switch 2 for a hardware code; None for any other console (Wii U, 3DS...).
+
+    A missing code is taken as Switch, since the account data is Switch-only."""
+    text = str(code or "").strip().upper()
+    if not text:
+        return "Switch"
+    return PLATFORMS.get(text)
 
 
 def is_subscription_app(name: str) -> bool:
@@ -449,6 +455,7 @@ class NintendoImporter(LoginImporter):
         items: dict[str, ImportedItem] = {}
         skipped_apps = 0
         addons = 0
+        other = 0
 
         def add(ext: str, name: str, platform: str) -> ImportedItem | None:
             nonlocal skipped_apps
@@ -475,14 +482,22 @@ class NintendoImporter(LoginImporter):
             if card.get("hasReleasedApplication") is False and card.get("hasReleasedAddOnContents"):
                 addons += 1  # add-ons only: the game itself is on a cartridge
                 continue
-            add(ext, name, platform_name(card.get("apparentPlatform")))
+            platform = platform_name(card.get("apparentPlatform"))
+            if platform is None:
+                other += 1
+                continue
+            add(ext, name, platform)
 
         for row in history:
             ext = str(row.get("titleId") or "").lower()
             name = str(row.get("titleName") or "").strip()
             if not ext or not name:
                 continue
-            item = add(ext, name, platform_name(row.get("deviceType") or row.get("platform")))
+            platform = platform_name(row.get("deviceType") or row.get("platform"))
+            if platform is None:
+                other += 1
+                continue
+            item = add(ext, name, platform)
             if item is None:
                 continue
             minutes = row.get("totalPlayedMinutes")
@@ -494,6 +509,8 @@ class NintendoImporter(LoginImporter):
                 item.playtime_minutes = 0  # a digital game with no play history: never played
         if skipped_apps:
             self.warnings.append(f"{skipped_apps} Nintendo Switch Online apps were left out.")
+        if other:
+            self.warnings.append(f"{other} titles for other consoles (Wii U, 3DS...) were left out.")
         if addons:
             self.warnings.append(f"{addons} add-on-only Virtual Game Cards were left out.")
         return list(items.values())

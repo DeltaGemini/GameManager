@@ -234,7 +234,12 @@ class Library:
             )
 
     def dlc_for(self, game_id: int) -> list[dict]:
-        """Owned or wishlisted DLC from importers, plus DLC known from metadata."""
+        """Owned or wishlisted DLC from importers, plus DLC known from metadata.
+
+        Each row has ``state``: owned, wishlist, missing (a store that reports
+        DLC has the game and doesn't list it) or unknown (the game is owned only
+        where the store can't say which DLC you have). ``by_hand`` marks DLC you
+        said you own."""
         out: list[dict] = []
         seen: set[str] = set()
         for row in self.db.query(
@@ -247,19 +252,71 @@ class Library:
             out.append(
                 {
                     "name": dlc.title,
+                    "key": strict_key(dlc.title),
                     "kind": "DLC",
                     "owned": dlc.owned,
                     "wishlist": dlc.wishlist_only,
+                    "state": "owned" if dlc.owned else "wishlist",
+                    "by_hand": False,
                     "sources": dlc.sources,
                 }
             )
+        base = self.get(game_id)
+        quiet = bool(base and self.dlc_quiet_sources(base) and not self.dlc_reporting_sources(base))
+        marks = self.dlc_marks(game_id)
         for row in self.db.query("SELECT * FROM known_dlc WHERE game_id = ? ORDER BY name", (game_id,)):
-            if strict_key(row["name"]) in seen:
+            key = strict_key(row["name"])
+            if key in seen:
                 continue
+            seen.add(key)
+            by_hand = key in marks
+            state = "owned" if by_hand else ("unknown" if quiet else "missing")
             out.append(
-                {"name": row["name"], "kind": row["kind"], "owned": False, "wishlist": False, "sources": []}
+                {
+                    "name": row["name"],
+                    "key": key,
+                    "kind": row["kind"],
+                    "owned": by_hand,
+                    "wishlist": False,
+                    "state": state,
+                    "by_hand": by_hand,
+                    "sources": [],
+                }
             )
         return out
+
+    @staticmethod
+    def dlc_reporting_sources(g: Game) -> list[str]:
+        """Stores that own this game and tell GameManager which of its DLC you own."""
+        from .importers import IMPORTERS
+
+        return [s for s in g.owned_sources if s in IMPORTERS and IMPORTERS[s].supports_dlc]
+
+    @staticmethod
+    def dlc_quiet_sources(g: Game) -> list[str]:
+        """Stores that own this game but can't say which DLC you own (Steam, Xbox...)."""
+        from .importers import IMPORTERS
+
+        return [s for s in g.owned_sources if s not in IMPORTERS or not IMPORTERS[s].supports_dlc]
+
+    def dlc_marks(self, game_id: int) -> set[str]:
+        return {r["key"] for r in self.db.query("SELECT key FROM dlc_marks WHERE game_id = ?", (game_id,))}
+
+    def set_dlc_owned(self, game_id: int, name: str, owned: bool) -> bool:
+        """Say you own (or don't own) a DLC the store can't report. Only DLC known
+        for this game can be marked. Returns False if it isn't one."""
+        key = strict_key(name)
+        known = {
+            strict_key(r["name"])
+            for r in self.db.query("SELECT name FROM known_dlc WHERE game_id = ?", (game_id,))
+        }
+        if not key or key not in known:
+            return False
+        if owned:
+            self.db.execute("INSERT OR IGNORE INTO dlc_marks(game_id, key) VALUES (?, ?)", (game_id, key))
+        else:
+            self.db.execute("DELETE FROM dlc_marks WHERE game_id = ? AND key = ?", (game_id, key))
+        return True
 
     def source_count(self, source: str) -> int:
         """Games (not DLC) with at least one entry from a source."""
@@ -271,12 +328,23 @@ class Library:
         return row["n"] if row else 0
 
     def dlc_counts(self) -> dict[int, int]:
+        """Owned DLC per base game: imported from a store, or marked by hand."""
         counts: dict[int, int] = {}
         for row in self.db.query(
             "SELECT g.parent_id AS pid, COUNT(DISTINCT g.id) AS n FROM games g JOIN entries e ON e.game_id = g.id "
             "WHERE g.kind = 'dlc' AND g.parent_id IS NOT NULL AND e.status = 'owned' GROUP BY g.parent_id"
         ):
             counts[row["pid"]] = row["n"]
+        imported = {
+            (r["parent_id"], r["strict_key"])
+            for r in self.db.query(
+                "SELECT DISTINCT g.parent_id, g.strict_key FROM games g JOIN entries e ON e.game_id = g.id "
+                "WHERE g.kind = 'dlc' AND g.parent_id IS NOT NULL"
+            )
+        }
+        for row in self.db.query("SELECT game_id, key FROM dlc_marks"):
+            if (row["game_id"], row["key"]) not in imported:
+                counts[row["game_id"]] = counts.get(row["game_id"], 0) + 1
         return counts
 
     def search(
@@ -416,6 +484,10 @@ class Library:
             c.execute(
                 "INSERT OR IGNORE INTO known_dlc(game_id, name, kind) "
                 "SELECT ?, name, kind FROM known_dlc WHERE game_id = ?",
+                (keep_id, drop_id),
+            )
+            c.execute(
+                "INSERT OR IGNORE INTO dlc_marks(game_id, key) SELECT ?, key FROM dlc_marks WHERE game_id = ?",
                 (keep_id, drop_id),
             )
             c.execute("DELETE FROM games WHERE id = ?", (drop_id,))

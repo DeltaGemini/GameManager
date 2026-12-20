@@ -331,6 +331,10 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             "parent": parent,
             "parent_href": back(parent.id) if parent else "",
             "dlc": lib.dlc_for(g.id) if show_dlc else [],
+            "dlc_quiet": [source_info(s)["label"] for s in lib.dlc_quiet_sources(g)] if show_dlc else [],
+            "dlc_reporting": [source_info(s)["label"] for s in lib.dlc_reporting_sources(g)]
+            if show_dlc
+            else [],
             "merged": sorted(titles) if len({t for t, _ in titles}) > 1 else [],
             "kind_label": kind_label(g),
             # Prices are for games not owned yet; only looked up when asked for.
@@ -689,6 +693,16 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         lib.set_play_status(g.id, status or None)
         label = dict(PLAY_STATUSES).get(status)
         return redirect(f"/game/{g.id}", f"Marked as {label}." if label else "Status cleared.")
+
+    @app.post("/game/{game_id}/dlc")
+    def dlc_mark(game_id: int, name: str = Form(""), owned: str = Form("")):
+        """Say you own a DLC the store can't report (or undo it)."""
+        g = game_or_404(game_id)
+        if not lib.set_dlc_owned(g.id, name, owned == "1"):
+            return redirect(f"/game/{g.id}", "That isn't a DLC listed for this game.")
+        return redirect(
+            f"/game/{g.id}", f"Marked “{name}” as owned." if owned == "1" else f"“{name}” unmarked."
+        )
 
     @app.post("/game/{game_id}/collections")
     async def game_collections(game_id: int, request: Request):

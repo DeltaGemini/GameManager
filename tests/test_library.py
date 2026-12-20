@@ -21,9 +21,12 @@ def test_sync_creates_games_and_status(service):
     assert dlc == [
         {
             "name": "Hollow Lantern: Sunken Bells",
+            "key": "hollow lantern sunken bells",
             "kind": "DLC",
             "owned": False,
             "wishlist": True,
+            "state": "wishlist",
+            "by_hand": False,
             "sources": ["steam"],
         }
     ]

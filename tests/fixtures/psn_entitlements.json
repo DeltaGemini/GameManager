@@ -1,0 +1,63 @@
+{
+  "entitlements": [
+    {
+      "id": "EP0000-PPSA00001_00-LANTERNDEEPWOODS",
+      "productId": "EP0000-PPSA00001_00-LANTERNDEEPWOODS",
+      "activeFlag": true,
+      "entitlementType": 5,
+      "isConsumable": false,
+      "isSubscription": false,
+      "gameMeta": {"name": "Hollow Lantern: Deepwoods", "type": "ADD_ON", "packageType": "PSAC"},
+      "titleMeta": {"titleId": "PPSA00000_00", "name": "Hollow Lantern"},
+      "conceptMeta": {"conceptId": "10000001", "name": "Hollow Lantern"}
+    },
+    {
+      "id": "EP0000-CUSA00005_00-VELVETCOSTUMES00",
+      "productId": "EP0000-CUSA00005_00-VELVETCOSTUMES00",
+      "activeFlag": true,
+      "entitlementType": 5,
+      "isConsumable": false,
+      "isSubscription": false,
+      "gameMeta": {"name": "Velvet Orbit Costume Pack", "type": "ADD_ON", "packageType": "PS4AL"},
+      "titleMeta": {"titleId": "CUSA99999_00", "name": "Velvet Orbit"},
+      "conceptMeta": {}
+    },
+    {
+      "id": "EP0000-PPSA00002_00-TIDEPLUSBONUS000",
+      "productId": "EP0000-PPSA00002_00-TIDEPLUSBONUS000",
+      "activeFlag": true,
+      "entitlementType": 5,
+      "isConsumable": false,
+      "isSubscription": false,
+      "gameMeta": {"name": "Tidebreaker Saga PS Plus Pack", "type": "ADD_ON", "packageType": "PSAC"},
+      "titleMeta": {"titleId": "PPSA00000_00", "name": "Tidebreaker Saga"},
+      "conceptMeta": {"conceptId": "10000002", "name": "Tidebreaker Saga"},
+      "rewardMeta": {"rewardServiceType": 2, "retentionPolicy": 1}
+    },
+    {
+      "id": "EP0000-CUSA00004_00-EMBERCOINS000000",
+      "productId": "EP0000-CUSA00004_00-EMBERCOINS000000",
+      "activeFlag": true,
+      "entitlementType": 3,
+      "isConsumable": true,
+      "isSubscription": false,
+      "gameMeta": {"name": "Ember Rally 500 Coins", "type": "ADD_ON", "packageType": "PS4AC"},
+      "titleMeta": {"titleId": "CUSA00000_00", "name": "Ember Rally"},
+      "conceptMeta": {"conceptId": "10000004", "name": "Ember Rally"}
+    },
+    {
+      "id": "EP0000-CUSA00004_00-EMBERTRACKS00000",
+      "productId": "EP0000-CUSA00004_00-EMBERTRACKS00000",
+      "activeFlag": false,
+      "entitlementType": 5,
+      "isConsumable": false,
+      "isSubscription": false,
+      "gameMeta": {"name": "Ember Rally Track Pack", "type": "ADD_ON", "packageType": "PS4AC"},
+      "titleMeta": {"titleId": "CUSA00000_00", "name": "Ember Rally"},
+      "conceptMeta": {"conceptId": "10000004", "name": "Ember Rally"}
+    }
+  ],
+  "start": 0,
+  "size": 5,
+  "totalResults": 5
+}

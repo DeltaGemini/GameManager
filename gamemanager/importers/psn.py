@@ -9,7 +9,11 @@ open-source psn-api and psnawp libraries and the PlayStation website:
   the PlayStation app's public client, and keeps only the tokens. The NPSSO
   is not stored;
 * bought games: the website's purchased-games list (a "persisted" GraphQL
-  query on ``web.np.playstation.com``), PS4 and PS5 only.
+  query on ``web.np.playstation.com``), PS4 and PS5 only;
+* bought add-ons (DLC): the PlayStation app's entitlement list on
+  ``m.np.playstation.com``, as psnawp's ``game_entitlements`` uses it, asked
+  only for add-on package types. If it fails, games still import and the
+  sync says add-ons were skipped.
 
 Only games bought outright are kept. Entries whose ``membership`` is anything
 other than ``NONE`` (PS Plus monthly games, the PS Plus catalogue) are left
@@ -38,6 +42,13 @@ GRAPHQL_URL = "https://web.np.playstation.com/api/graphql/v1/op"
 # Played games with time played (the PlayStation app's "game list"), paged.
 PLAYED_URL = "https://m.np.playstation.com/api/gamelist/v2/users/me/titles"
 PLAYED_PAGE = 200
+# Things bought on the account (the PlayStation app's list, as psnawp reads it).
+# Add-on package types: PS5 PSAC/PSAL and PS4 PS4AC/PS4AL (add-on content with
+# data, and unlock keys). Games are PSGD/PS4GD and come from the list above.
+ENTITLEMENTS_URL = "https://m.np.playstation.com/api/entitlement/v2/users/me/internal/entitlements"
+ADDON_PACKAGES = "PSAC,PSAL,PS4AC,PS4AL"
+ENTITLEMENTS_PAGE = 100
+ENTITLEMENTS_MAX_PAGES = 50
 PLAYED_MAX_PAGES = 25
 # The PlayStation app's public client, as psn-api and psnawp use it.
 APP_CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891"  # personal-data: allow (Sony's public app client id)
@@ -64,6 +75,42 @@ def store_link(game: dict[str, Any]) -> str:
     return STORE_SEARCH.format(query=quote(str(game.get("name") or "")))
 
 
+def addon_item(
+    ent: dict[str, Any], by_concept: dict[str, str], by_title_id: dict[str, str]
+) -> ImportedItem | None:
+    """An owned add-on from one entitlement, linked to its game; None for anything
+    that isn't a bought, active add-on (PS Plus rewards, currency, subscriptions)."""
+    if not isinstance(ent, dict) or ent.get("activeFlag") is False:
+        return None
+    if ent.get("isSubscription") or ent.get("isConsumable") or ent.get("isGame"):
+        return None
+    reward = ent.get("rewardMeta")
+    if isinstance(reward, dict) and any(reward.get(k) for k in ("rewardServiceType", "rewardMembershipType")):
+        return None  # came with PS Plus, not bought
+    game_meta = ent.get("gameMeta") if isinstance(ent.get("gameMeta"), dict) else {}
+    title_meta = ent.get("titleMeta") if isinstance(ent.get("titleMeta"), dict) else {}
+    concept = ent.get("conceptMeta") if isinstance(ent.get("conceptMeta"), dict) else {}
+    if str(game_meta.get("packageType") or "").upper() not in set(ADDON_PACKAGES.split(",")):
+        return None
+    name = str(game_meta.get("name") or "").strip()
+    ent_id = str(ent.get("id") or ent.get("productId") or "")
+    if not name or not ent_id:
+        return None
+    parent = by_concept.get(str(concept.get("conceptId") or "")) or by_title_id.get(
+        str(title_meta.get("titleId") or "")
+    )
+    parent_title = str(title_meta.get("name") or concept.get("name") or "").strip() or None
+    product = str(ent.get("productId") or "")
+    return ImportedItem(
+        external_id=f"addon:{ent_id}",
+        title=name,
+        kind="dlc",
+        parent_external_id=parent,
+        parent_title=parent_title if parent_title and strict_key(parent_title) != strict_key(name) else None,
+        store_url=STORE_PRODUCT.format(id=product) if product else STORE_SEARCH.format(query=quote(name)),
+    )
+
+
 def is_bought(game: dict[str, Any]) -> bool:
     """True for a game bought outright; False for PS Plus and other
     subscription entries. A missing membership counts as not bought."""
@@ -85,7 +132,7 @@ class PSNImporter(LoginImporter):
         "login is kept on the server."
     )
     supports_wishlist = False
-    supports_dlc = False
+    supports_dlc = True
     login_button = "Open playstation.com"
     paste_label = "Paste the NPSSO (or the whole page it is on)"
     login_steps = (
@@ -100,8 +147,8 @@ class PSNImporter(LoginImporter):
         "sync stops with a clear message until GameManager is updated. Your games stay in the library meanwhile.",
         "Only games you bought are imported. PS Plus monthly games and the PS Plus catalogue are left out.",
         "PS4 and PS5 games only: PS3 and Vita purchases are not in this list. Add those by hand.",
-        "Add-ons and the PlayStation Store wishlist are not available from this list. DLC lists can "
-        "still come from metadata.",
+        "Bought add-ons (DLC) come from the PlayStation app's list of things you own and are linked "
+        "to their game. Add-ons from PS Plus are left out. The PlayStation Store wishlist is not available.",
         "The login lasts about two months and is renewed on each sync. If it lapses, paste a new NPSSO.",
     )
 
@@ -251,6 +298,38 @@ class PSNImporter(LoginImporter):
             offset = nxt
         return out
 
+    def entitlements(self, token: str) -> list[dict[str, Any]]:
+        """Bought add-ons on the account (PS4 and PS5). Raises ImporterError if
+        PlayStation won't give them."""
+        out: list[dict[str, Any]] = []
+        offset = 0
+        for _ in range(ENTITLEMENTS_MAX_PAGES):
+            resp = self.request(
+                "GET",
+                ENTITLEMENTS_URL,
+                "add-ons",
+                params={
+                    "entitlementType": "1,2,3,4,5",
+                    "fields": "titleMeta,gameMeta,conceptMeta,rewardMeta",
+                    "gameMetaPackageType": ADDON_PACKAGES,
+                    "limit": ENTITLEMENTS_PAGE,
+                    "offset": offset,
+                },
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            if resp.status_code >= 400:
+                raise ImporterError(f"PlayStation answered HTTP {resp.status_code} for add-ons.")
+            body = self.json_of(resp, "add-ons")
+            batch = body.get("entitlements") if isinstance(body, dict) else None
+            if not isinstance(batch, list):
+                raise ImporterError("PlayStation's list of add-ons has changed.")
+            out.extend(e for e in batch if isinstance(e, dict))
+            offset += len(batch)
+            total = body.get("totalResults")
+            if not batch or not isinstance(total, int) or offset >= total:
+                break
+        return out
+
     def purchased(self, token: str) -> list[dict[str, Any]]:
         games: list[dict[str, Any]] = []
         start = 0
@@ -300,13 +379,39 @@ class PSNImporter(LoginImporter):
             if platforms.get(ext):
                 item.platform = ", ".join(sorted(platforms[ext], reverse=True))
         title_ids = {str(g.get("titleId")): str(g.get("conceptId") or "") for g in raw if g.get("titleId")}
+        items = list(by_id.values())
+        if options.dlc:
+            items.extend(self._addons(token, by_id, raw))
         try:
             self._add_playtime(by_id, self.played(token), title_ids)
         except ImporterError as exc:
             self.warnings.append(f"Time played skipped: {exc}")
         if skipped:
             self.warnings.append(f"{skipped} PS Plus games were left out.")
-        return list(by_id.values())
+        return items
+
+    def _addons(
+        self, token: str, by_id: dict[str, ImportedItem], raw: list[dict[str, Any]]
+    ) -> list[ImportedItem]:
+        """Bought add-ons, linked to their game by concept id, else title id. A
+        failure here leaves the games alone and is told in the sync message."""
+        by_concept = {ext: ext for ext in by_id}
+        by_title_id: dict[str, str] = {}
+        for g in raw:
+            ext = str(g.get("conceptId") or g.get("productId") or g.get("titleId") or g.get("name") or "")
+            if g.get("titleId") and ext in by_id:
+                by_title_id[str(g["titleId"])] = ext
+        try:
+            ents = self.entitlements(token)
+        except ImporterError as exc:
+            self.warnings.append(f"Add-ons skipped: {exc}")
+            return []
+        out: dict[str, ImportedItem] = {}
+        for ent in ents:
+            item = addon_item(ent, by_concept, by_title_id)
+            if item is not None:
+                out.setdefault(item.external_id, item)
+        return list(out.values())
 
     @staticmethod
     def _add_playtime(by_id: dict[str, ImportedItem], played: list[dict], title_ids: dict[str, str]) -> None:

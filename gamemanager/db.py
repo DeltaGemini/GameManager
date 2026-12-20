@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS known_dlc (
     PRIMARY KEY (game_id, name)
 );
 
+-- DLC you said you own, where the store can't tell (Steam, Xbox, Nintendo).
+-- key is the DLC's strict_key, so it survives metadata refreshes of known_dlc.
+CREATE TABLE IF NOT EXISTS dlc_marks (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    PRIMARY KEY (game_id, key)
+);
+
 CREATE TABLE IF NOT EXISTS dupe_decisions (
     a_id INTEGER NOT NULL,
     b_id INTEGER NOT NULL,

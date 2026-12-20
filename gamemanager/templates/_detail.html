@@ -96,12 +96,14 @@
       {% endif %}
       {% if dlc %}
       <details class="gd-section" open>
-        <summary><span class="gd-section-title">DLC and expansions</span><span class="gd-section-summary">{{ dlc|selectattr('owned')|list|length }} of {{ dlc|length }} owned</span></summary>
+        <summary><span class="gd-section-title">DLC and expansions</span><span class="gd-section-summary">{{ dlc|selectattr('owned')|list|length }} of {{ dlc|length }} owned{% if dlc|selectattr('state', 'equalto', 'unknown')|list %}, {{ dlc|selectattr('state', 'equalto', 'unknown')|list|length }} not known{% endif %}</span></summary>
         <div class="gd-section-body">
+          {% if dlc_quiet %}<p class="gd-note">{{ dlc_quiet|join(' and ') }} {{ 'doesn’t' if dlc_quiet|length == 1 else 'don’t' }} tell other apps which DLC you own{% if dlc_reporting %}; {{ dlc_reporting|join(' and ') }} {{ 'does' if dlc_reporting|length == 1 else 'do' }}{% endif %}. Mark the ones you have and GameManager will remember.</p>{% endif %}
           {% for x in dlc %}
           <div class="gd-row">
-            <span class="stack"><span class="strong">{{ x.name }}</span><span class="gd-note">{{ x.kind }}</span></span>
-            <span class="badges"><span class="status {% if x.owned %}st-ok{% elif x.wishlist %}st-warn{% endif %}">{% if x.owned %}OWNED{% elif x.wishlist %}WISHLIST{% else %}NOT OWNED{% endif %}</span>{% for s in x.sources %}{{ badge(s) }}{% endfor %}</span>
+            <span class="stack"><span class="strong">{{ x.name }}</span><span class="gd-note">{{ x.kind }}{% if x.by_hand %} · marked by you{% endif %}</span></span>
+            <span class="badges"><span class="status {% if x.state == 'owned' %}st-ok{% elif x.state == 'wishlist' %}st-warn{% endif %}"{% if x.state == 'unknown' %} title="The store can’t say whether you own this"{% endif %}>{% if x.state == 'owned' %}OWNED{% elif x.state == 'wishlist' %}WISHLIST{% elif x.state == 'unknown' %}NOT KNOWN{% else %}NOT OWNED{% endif %}</span>{% for s in x.sources %}{{ badge(s) }}{% endfor %}
+            {% if not x.sources and (x.by_hand or dlc_quiet) %}<form method="post" action="/game/{{ g.id }}/dlc"><input type="hidden" name="name" value="{{ x.name }}"><input type="hidden" name="owned" value="{{ '' if x.by_hand else '1' }}"><button class="btn btn-secondary btn-small" type="submit">{% if x.by_hand %}Undo{% else %}I own it{% endif %}</button></form>{% endif %}</span>
           </div>
           {% endfor %}
         </div>

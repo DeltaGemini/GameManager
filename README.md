@@ -90,7 +90,7 @@ to each store page and to the matching RetroManager entry, and answers
 | Nintendo Account | Automatic, **unofficial** | One-time sign-in from Settings (paste a link); Switch and Switch 2 digital games (Virtual Game Cards) plus everything played, with time played |
 | Nintendo Switch | Manual entries or uploaded list | For anything the Nintendo Account source can't see, such as cartridges never played |
 | RetroManager | Automatic | RetroManager's own API, read only (or a JSON export file) |
-| PlayStation | Automatic, **unofficial** | One-time sign-in from Settings (paste an NPSSO); PS4 and PS5 games you bought, not PS Plus |
+| PlayStation | Automatic, **unofficial** | One-time sign-in from Settings (paste an NPSSO); PS4 and PS5 games and add-ons you bought, not PS Plus |
 | Xbox | Automatic, **unofficial** | One-time Microsoft sign-in from Settings; your Xbox title history, Game Pass games left out by default |
 | Store art and details | Automatic, on by default | Covers, banners, logos, screenshots and details from Steam, GOG, Epic, Nintendo and RetroManager, kept on the server; pick any game's pictures by hand |
 | SteamGridDB art | Optional, off until a key is entered | Community covers, banners and logos for games nothing else has |
@@ -281,8 +281,10 @@ Keep backups on the server or your own storage, never in this repository.
    test**. (Or put them in `.env` as `STEAM_API_KEY` and `STEAM_ACCOUNT_ID`.)
 
 Owned games and the wishlist are imported. The public Web API does not list
-which DLC you own, so owned Steam DLC is not shown yet; DLC lists from IGDB
-still appear as "not owned". Wishlisted DLC is shown under its base game.
+which DLC you own. DLC lists from IGDB still appear on the game page, marked
+**not known** for games you own only on stores that can't say (Steam, Xbox,
+Nintendo); press **I own it** on the ones you have and GameManager remembers.
+Wishlisted DLC is shown under its base game.
 
 ### Epic Games (unofficial)
 
@@ -341,8 +343,12 @@ renewed on each sync; if it lapses, Settings says so and you paste a new NPSSO.
 
 Games come from the "Purchased" list of the PlayStation website (PS4 and
 PS5). Games you got through PS Plus are left out, and the PS4 and PS5
-versions of one game are shown as one. PS3 and Vita purchases, add-ons and the
-PlayStation Store wishlist are not in that list: add those by hand if you want
+versions of one game are shown as one. Bought add-ons (DLC) come from the
+PlayStation app's list of things you own (as the open-source psnawp reads it)
+and are shown under their game; add-ons from PS Plus, in-game currency and
+anything inactive are left out. If that list can't be read, games still import
+and the sync says add-ons were skipped. PS3 and Vita purchases and the
+PlayStation Store wishlist are not available: add those by hand if you want
 them. Store links go to the game's PlayStation Store page. PlayStation's own
 picture is a square icon, so IGDB's box art is preferred when IGDB is on.
 

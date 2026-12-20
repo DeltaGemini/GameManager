@@ -188,7 +188,13 @@ XBOX_USER_TOKEN = "fake-xbl-user-token"
 XBOX_XSTS = "fake-xsts-token"
 XBOX_UHS = "1234567890"
 XBOX_XUID = "2535400000000000"
-CONSOLE = {"psn_hash_changed": False, "xsts_error": 0, "psn_requests": [], "psn_played_broken": False}
+CONSOLE = {
+    "psn_hash_changed": False,
+    "xsts_error": 0,
+    "psn_requests": [],
+    "psn_played_broken": False,
+    "psn_addons_broken": False,
+}
 
 
 def psn_handler(request: httpx.Request) -> httpx.Response:
@@ -232,6 +238,13 @@ def psn_handler(request: httpx.Request) -> httpx.Response:
         if CONSOLE["psn_played_broken"]:
             return httpx.Response(500)
         return httpx.Response(200, json=load_fixture("psn_played.json"))
+    if host == "m.np.playstation.com" and path == "/api/entitlement/v2/users/me/internal/entitlements":
+        if request.headers.get("authorization") not in (f"Bearer {PSN_ACCESS}", f"Bearer {PSN_ACCESS_2}"):
+            return httpx.Response(401, json={"error": {"message": "Invalid token"}})
+        if CONSOLE["psn_addons_broken"]:
+            return httpx.Response(500)
+        assert "PS4AC" in request.url.params.get("gameMetaPackageType", "")
+        return httpx.Response(200, json=load_fixture("psn_entitlements.json"))
     if host == "web.np.playstation.com":
         if request.headers.get("authorization") not in (f"Bearer {PSN_ACCESS}", f"Bearer {PSN_ACCESS_2}"):
             return httpx.Response(401, json={"error": {"message": "Invalid token"}})
@@ -454,7 +467,13 @@ def mock_client() -> httpx.Client:
 def reset_broken():
     for k in BROKEN:
         BROKEN[k] = False
-    CONSOLE.update(psn_hash_changed=False, xsts_error=0, psn_requests=[], psn_played_broken=False)
+    CONSOLE.update(
+        psn_hash_changed=False,
+        xsts_error=0,
+        psn_requests=[],
+        psn_played_broken=False,
+        psn_addons_broken=False,
+    )
     CONSOLE.pop("xbox_refresh_forms", None)
     PICTURE_REQUESTS.clear()
     RETRO_MEDIA.clear()

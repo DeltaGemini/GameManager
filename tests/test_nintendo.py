@@ -276,8 +276,30 @@ def test_tokens_never_shown_or_logged(client, service, caplog):
 def test_helpers():
     assert platform_name("OUNCE") == "Switch 2" and platform_name("BEE") == "Switch 2"
     assert platform_name("HAC") == "Switch" and platform_name(None) == "Switch"
+    assert platform_name("WUP") is None and platform_name("CTR") is None
     assert country_of("gb") == "GB" and country_of("GBR") is None and country_of(None) is None
     assert jwt_claims(ID_TOKEN)["country"] == "GB" and jwt_claims("not-a-jwt") == {}
     assert is_subscription_app("Super Nintendo Entertainment System - Nintendo Switch Online")
     assert not is_subscription_app("Lantern Tide")
     assert NintendoImporter.supports_wishlist is False
+
+
+def test_titles_for_other_consoles_are_left_out(service):
+    cards = [
+        {
+            "applicationId": "0100DDDD00000000",
+            "applicationName": "Fictional Quest HD",
+            "apparentPlatform": "WUP",
+        },
+        {"applicationId": "0100EEEE00000000", "applicationName": "Pocket Saga", "apparentPlatform": "CTR"},
+        {
+            "applicationId": "0100FFFF00000000",
+            "applicationName": "Real Switch Game",
+            "apparentPlatform": "NX",
+        },
+    ]
+    history = [{"titleId": "0100aaaa00000001", "titleName": "Old Port", "platform": "WUP"}]
+    imp = service.importer("nintendo")
+    items = imp.build(cards, history)
+    assert [i.title for i in items] == ["Real Switch Game"]
+    assert any("other consoles" in w for w in imp.warnings)

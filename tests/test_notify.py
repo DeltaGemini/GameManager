@@ -252,3 +252,30 @@ def test_last_synced_is_shown_per_store(client, service):
     assert "Last synced:" in page and "just now" in page
     assert "Get alerts on your phone" in page
     assert "just now" in client.get("/settings?i=steam").text
+
+
+def test_zone_groups_label_offsets_and_skip_aliases():
+    from gamemanager.settings_store import zone_groups
+
+    groups = dict(zone_groups(now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC)))
+    assert ("UTC", "UTC (UTC+00:00)") in groups["Common"]
+    europe = dict(groups["Europe"])
+    assert europe["Europe/London"] == "London (UTC+00:00)"
+    assert europe["Europe/Paris"] == "Paris (UTC+01:00)"
+    assert dict(groups["America"])["America/Argentina/Buenos_Aires"] == "Argentina / Buenos Aires (UTC-03:00)"
+    keys = {k for items in groups.values() for k, _ in items}
+    assert "GB" not in keys and "Etc/GMT-1" not in keys
+    # a zone outside the regions that is the saved value still shows, so it stays selected
+    common = dict(dict(zone_groups("Etc/GMT-1"))["Common"])
+    assert "Etc/GMT-1" in common
+
+
+def test_general_settings_time_zone_is_a_select(client, service):
+    service.settings.set("sync_tz", "Europe/Paris")
+    r = client.get("/settings", params={"i": "general"})
+    assert '<select name="sync_tz" id="gm-tz"' in r.text
+    assert '<option value="Europe/Paris" selected>Paris (UTC' in r.text
+    assert '<option value="">Server default' in r.text
+    assert "<datalist" not in r.text
+    r = client.post("/settings/general", data={"sync_hours": "24", "sync_time": "03:00", "sync_tz": ""})
+    assert service.settings.get("sync_tz") == ""

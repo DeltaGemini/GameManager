@@ -55,10 +55,16 @@
         <label class="genrow"><span class="stack"><span class="strong">Nightly sync time</span><span class="small muted">When “Every night” is chosen. Pictures and details are fetched straight after.</span></span>
           <input type="time" name="sync_time" value="{{ general.sync_time }}" required>
         </label>
-        <label class="genrow"><span class="stack"><span class="strong">Time zone</span><span class="small muted">For the sync time and the times shown in GameManager. Blank uses the server's (now {{ general.zone }}).</span></span>
-          <input name="sync_tz" value="{{ general.sync_tz }}" list="gm-zones" maxlength="64" spellcheck="false" autocapitalize="off" placeholder="{{ general.zone }}">
-        </label>
-        <datalist id="gm-zones">{% for z in general.zones %}<option value="{{ z }}">{% endfor %}</datalist>
+        <div class="genrow gm-tz"><span class="stack"><label class="strong" for="gm-tz">Time zone</label><span class="small muted" id="gm-tz-help">For the sync time and the times shown in GameManager. Server default uses the server's own zone ({{ general.server_zone }}).</span></span>
+          <span class="gm-tz-pick">
+            <input type="search" class="gm-tz-filter" id="gm-tz-filter" placeholder="Search, e.g. Paris or +01" aria-label="Search time zones" aria-controls="gm-tz" autocomplete="off" spellcheck="false" autocapitalize="off" hidden>
+            <select name="sync_tz" id="gm-tz" aria-describedby="gm-tz-help">
+              <option value=""{% if not general.sync_tz %} selected{% endif %}>Server default ({{ general.server_zone }})</option>
+              {% for region, items in general.zones %}<optgroup label="{{ region }}">{% for key, label in items %}<option value="{{ key }}"{% if key == general.sync_tz %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>
+              {% endfor %}
+            </select>
+          </span>
+        </div>
         <div class="genrow"><span class="strong">Subscription libraries</span><span class="muted small">Not imported. Only games you bought.</span></div>
         <div class="genrow"><span class="strong">Library data</span><span class="muted small">SQLite file in a Docker volume on the home server</span></div>
         <div class="note"><span aria-hidden="true">🔒</span><span>Keys and addresses entered in Settings are kept in an owner-only file in the server's data volume; values in the server's env file still work and are used when nothing is entered here. Either way they are never shown here, never stored in the library database and never committed to the code repository.</span></div>

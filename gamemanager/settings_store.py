@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from .db import Database
 
@@ -75,6 +76,57 @@ def valid_zone(name: str) -> bool:
     except (ZoneInfoNotFoundError, ValueError):
         return False
     return True
+
+
+_REGIONS = (
+    "Africa",
+    "America",
+    "Antarctica",
+    "Arctic",
+    "Asia",
+    "Atlantic",
+    "Australia",
+    "Europe",
+    "Indian",
+    "Pacific",
+)
+
+
+def _offset(zone: ZoneInfo, now: datetime) -> str:
+    off = now.astimezone(zone).utcoffset() or timedelta(0)
+    mins = int(off.total_seconds() // 60)
+    sign = "+" if mins >= 0 else "-"
+    h, m = divmod(abs(mins), 60)
+    return f"UTC{sign}{h:02d}:{m:02d}"
+
+
+def zone_groups(current: str = "", now: datetime | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
+    """IANA zones for the Settings picker, grouped by region, each labelled
+    with its city and current UTC offset (e.g. "London (UTC+00:00)"). Legacy
+    aliases such as "GB" are left out unless one is the saved value."""
+    now = now or datetime.now(UTC)
+    groups: dict[str, list[tuple[str, str]]] = {r: [] for r in _REGIONS}
+    for name in available_timezones():
+        region, _, rest = name.partition("/")
+        if region not in groups or not rest:
+            continue
+        place = rest.replace("_", " ").replace("/", " / ")
+        groups[region].append((name, f"{place} ({_offset(ZoneInfo(name), now)})"))
+    out = [("Common", [("UTC", "UTC (UTC+00:00)")])]
+    known = {"UTC"}
+    for region in _REGIONS:
+        items = sorted(groups[region], key=lambda z: z[1].casefold())
+        known.update(k for k, _ in items)
+        out.append((region, items))
+    if current and current not in known and valid_zone(current):
+        out[0][1].append((current, f"{current} ({_offset(ZoneInfo(current), now)})"))
+    return out
+
+
+def server_zone() -> str:
+    """The zone used when none is chosen in Settings: the container's TZ, else UTC."""
+    name = os.environ.get("TZ", "")
+    return name if valid_zone(name) else "UTC"
 
 
 def schedule_zone(settings: Settings) -> ZoneInfo:

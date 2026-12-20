@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
-from zoneinfo import available_timezones
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -67,7 +66,7 @@ from .prices.service import HOURS as PRICE_HOURS
 from .prices.service import PRICES_KEY
 from .prices.service import STORES as PRICE_STORES
 from .prices.sources import ITAD_KEY, SourceError
-from .settings_store import schedule_zone, valid_zone
+from .settings_store import schedule_zone, server_zone, valid_zone, zone_groups
 from .stats import library_stats
 from .sync import ART_KEY, META_KEY, SyncService, unexpected
 
@@ -1342,7 +1341,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "sync_time": str(settings.get("sync_time")),
                 "sync_tz": str(settings.get("sync_tz") or ""),
                 "zone": schedule_zone(settings).key,
-                "zones": sorted(available_timezones()) if i == "general" else [],
+                "server_zone": server_zone(),
+                "zones": zone_groups(str(settings.get("sync_tz") or "")) if i == "general" else [],
                 "next": schedule_text(),
                 "scheduler": cfg.scheduler_enabled,
                 "metadata_enabled": bool(settings.get("metadata_enabled")),

@@ -116,3 +116,14 @@ def test_auth_error_recorded(service):
     ok, _ = service.sync("steam")
     assert not ok
     assert service.state("steam")["status"] == "auth_error"
+
+
+def test_duplicates_skip_sequels_across_stores(service):
+    lib = service.library
+    lib.apply_import("steam", [ImportedItem("1", "Cobalt Frontier IV: The Complete Edition")])
+    lib.add_manual("Cobalt Frontier V", "epic")
+    lib.add_manual("Cobalt Frontier V Enhanced", "xbox")
+    pairs = lib.duplicate_pairs()
+    assert [(p["keep"].title, p["drop"].title) for p in pairs] == [
+        ("Cobalt Frontier V", "Cobalt Frontier V Enhanced")
+    ]

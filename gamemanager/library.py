@@ -43,6 +43,7 @@ class Game:
     description: str | None
     cover_url: str | None
     system: str | None
+    igdb_id: int | None = None
     play_status: str | None = None
     release_date: str | None = None
     genres: list[str] = field(default_factory=list)  # from IGDB; else just ``genre``
@@ -164,6 +165,7 @@ def _game_from_row(row: sqlite3.Row) -> Game:
         description=row["description"],
         cover_url=row["cover_url"],
         system=row["system"],
+        igdb_id=row["igdb_id"] if "igdb_id" in keys else None,
         play_status=row["play_status"] if "play_status" in keys else None,
         release_date=row["release_date"] if "release_date" in keys else None,
         genres=genres,
@@ -469,18 +471,25 @@ class Library:
     def duplicate_pairs(self) -> list[dict]:
         decided = {(r["a_id"], r["b_id"]) for r in self.db.query("SELECT a_id, b_id FROM dupe_decisions")}
         games = self.all_games()
-        by_first: dict[str, list[Game]] = {}
+        # Only titles that start alike, or share an IGDB id, are compared.
+        buckets: dict[str, list[Game]] = {}
         for g in games:
-            k = loose_key(g.title) or strict_key(g.title)
-            by_first.setdefault(k[:3], []).append(g)
+            k = (loose_key(g.title) or strict_key(g.title)).replace(" ", "")
+            buckets.setdefault(k[:3], []).append(g)
+            if g.igdb_id:
+                buckets.setdefault(f"igdb:{g.igdb_id}", []).append(g)
         pairs = []
-        for bucket in by_first.values():
+        seen: set[tuple[int, int]] = set()
+        for bucket in buckets.values():
             for i, a in enumerate(bucket):
                 for b in bucket[i + 1 :]:
                     lo, hi = sorted((a.id, b.id))
-                    if (lo, hi) in decided:
+                    if (lo, hi) in decided or (lo, hi) in seen:
                         continue
-                    found = duplicate_reason(a.title, b.title)
+                    seen.add((lo, hi))
+                    found = duplicate_reason(
+                        a.title, b.title, year_a=a.year, year_b=b.year, igdb_a=a.igdb_id, igdb_b=b.igdb_id
+                    )
                     if not found:
                         continue
                     keep, drop = (a, b) if len(a.title) <= len(b.title) else (b, a)

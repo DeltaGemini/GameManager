@@ -377,7 +377,10 @@ installed on Xbox or Windows with that account. That means:
 Names, box art, banners, logos, screenshots, descriptions, developers and
 release years come from Xbox along with the list. Store links go to the
 game's Microsoft Store page. GameManager signs in with the Xbox app's public
-client; `XBOX_CLIENT_ID` in the env file swaps in your own Microsoft (Entra)
+client. After signing in, the browser lands on a blank
+`login.live.com/oauth20_desktop.srf#access_token=...` page: paste that whole
+(long) address into Settings. If the sign-in fails, Settings shows
+Microsoft's own reason, and the container log has it too. `XBOX_CLIENT_ID` in the env file swaps in your own Microsoft (Entra)
 app's client ID instead (redirect address
 `https://login.live.com/oauth20_desktop.srf`, personal Microsoft accounts;
 not yet tried with a real app).

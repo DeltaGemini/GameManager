@@ -48,9 +48,20 @@ from .metadata.igdb import CREDENTIALS as IGDB_CREDENTIALS
 from .metadata.igdb import to_metadata
 from .netguard import HomeNetworkMiddleware
 from .notify import CREDENTIALS as NTFY_CREDENTIALS
+from .notify import (
+    DIGEST_DAY_SETTING,
+    DIGEST_MODE_IDS,
+    DIGEST_MODES,
+    DIGEST_SETTING,
+    DIGEST_TIME_SETTING,
+    LAST_DIGEST_SETTING,
+    NOTIFY_KEY,
+    URGENT_SETTING,
+    WEEKDAYS,
+    NotifyError,
+)
 from .notify import KINDS as NTFY_KINDS
 from .notify import KINDS_SETTING as NTFY_KINDS_SETTING
-from .notify import NOTIFY_KEY, NotifyError
 from .prices.regions import REGIONS, money
 from .prices.service import HOURS as PRICE_HOURS
 from .prices.service import PRICES_KEY
@@ -1678,7 +1689,20 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 }
             )
         chosen = settings.get(NTFY_KINDS_SETTING) or {}
+        n = service.notifier
+        nxt = service.next_digest()
+        tz = schedule_zone(settings)
         return {
+            "digest": {
+                "mode": n.digest_mode,
+                "modes": DIGEST_MODES,
+                "time": n.option(DIGEST_TIME_SETTING),
+                "day": int(n.option(DIGEST_DAY_SETTING) or 0) % 7,
+                "days": list(enumerate(WEEKDAYS)),
+                "urgent": bool(n.option(URGENT_SETTING)),
+                "held": n.queue.count() if n.queue else 0,
+                "next": f"{nxt.astimezone(tz):%a %d %b %H:%M} ({tz.key})" if nxt else "",
+            },
             "creds": creds,
             "configured": service.notifier.configured,
             "kinds": [(k, label, hint, bool(chosen.get(k, on))) for k, label, hint, on in NTFY_KINDS],
@@ -1691,6 +1715,48 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         form = await request.form()
         settings.set(NTFY_KINDS_SETTING, {k: bool(form.get(f"kind_{k}")) for k, _, _, _ in NTFY_KINDS})
         return redirect("/settings", "Saved.", i="notifications")
+
+    @app.post("/settings/notifications/digest")
+    async def save_digest(request: Request):
+        """One message per event, or a daily or weekly digest."""
+        form = await request.form()
+        if form.get("action") == "send":
+            if not service.notifier.configured:
+                return redirect("/settings", "Set up the ntfy server first.", i="notifications")
+            sent = service.send_digest()
+            state = service.state(NOTIFY_KEY)
+            if not sent:
+                msg = state["message"] if state["status"] == "error" else "Nothing is waiting to be sent."
+                return redirect("/settings", msg, i="notifications")
+            return redirect(
+                "/settings",
+                f"Sent {sent} held alert{'s' if sent != 1 else ''} as one message.",
+                i="notifications",
+            )
+        mode = str(form.get("mode") or "instant")
+        if mode not in DIGEST_MODE_IDS:
+            return redirect("/settings", "Choose how often to send.", i="notifications")
+        at = str(form.get("time") or "18:00")
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at):
+            return redirect("/settings", "Not saved: the time must be like 18:00.", i="notifications")
+        try:
+            day = int(str(form.get("day") or "6"))
+        except ValueError:
+            day = 6
+        before = service.notifier.digest_mode
+        settings.set(DIGEST_SETTING, mode)
+        settings.set(DIGEST_TIME_SETTING, at)
+        settings.set(DIGEST_DAY_SETTING, day % 7)
+        settings.set(URGENT_SETTING, bool(form.get("urgent")))
+        if mode != before:
+            # Digest: count from now. Straight away: send anything held at once.
+            settings.set(LAST_DIGEST_SETTING, datetime.now(UTC).isoformat() if mode != "instant" else "")
+        msg = {
+            "instant": "Saved. Alerts go out as they happen.",
+            "daily": f"Saved. One digest a day at {at}.",
+            "weekly": f"Saved. One digest every {WEEKDAYS[day % 7]} at {at}.",
+        }[mode]
+        return redirect("/settings", msg, i="notifications")
 
     @app.post("/settings/notifications/server")
     async def save_ntfy(request: Request):

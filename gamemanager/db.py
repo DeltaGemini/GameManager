@@ -134,6 +134,16 @@ CREATE TABLE IF NOT EXISTS game_collections (
 );
 CREATE INDEX IF NOT EXISTS game_collections_col ON game_collections(collection_id);
 
+-- Notifications held for the daily or weekly digest (notify.py).
+CREATE TABLE IF NOT EXISTS notify_queue (
+    id INTEGER PRIMARY KEY,
+    kind TEXT,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    priority TEXT NOT NULL DEFAULT 'default',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS integration_state (
     source TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'never',       -- never, ok, error, auth_error

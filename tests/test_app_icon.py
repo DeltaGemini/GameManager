@@ -22,11 +22,17 @@ def test_icons_are_up_to_date():
     assert (ICONS / "favicon.svg").read_text() == builder.tab_icon(), "run python scripts/make_icon.py"
 
 
-def test_tab_icon_is_the_header_logo(client):
-    """The tab shows the same pixel controller as the page header."""
-    header = client.get("/").text.split('class="rm-brand"')[1].split("</svg>")[0]
-    for x, y, w, h, colour in _builder().TAB_PIXELS:
-        assert f'<rect x="{x}" y="{y}" width="{w}" height="{h}" class="logo-{colour}"></rect>' in header
+def test_header_logo_is_the_controller_with_gm(client):
+    """The header shows the icon's controller and GM, not the old pixel mark that read as a skull."""
+    header = client.get("/").text.split('class="rm-brand"')[1].split("</a>")[0]
+    assert _builder().header_logo() in header
+    assert 'viewBox="0 0 16 16"' not in header
+
+
+def test_header_logo_takes_the_themes_colours():
+    css = (ROOT / "gamemanager" / "static" / "app.css").read_text()
+    assert ".rm-brand .logo-fg { fill: var(--accent-pink); }" in css
+    assert ".rm-brand .logo-bg { fill: var(--bg-secondary); }" in css
 
 
 def test_every_size_is_there():

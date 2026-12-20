@@ -233,6 +233,8 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
 
     def render(request: Request, name: str, **ctx) -> HTMLResponse:
         ctx.setdefault("msg", request.query_params.get("msg", "")[:600])
+        q = request.query_params
+        ctx.setdefault("msg_err", q.get("mt") == "err" or q.get("test") == "err")
         attention = needs_attention()
         busy = any(service.is_running(k) for k in IMPORTERS)
         base = {
@@ -253,9 +255,12 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         base.update(ctx)
         return templates.TemplateResponse(request, name, base)
 
-    def redirect(path: str, msg: str = "", **params) -> RedirectResponse:
+    def redirect(path: str, msg: str = "", err: bool = False, **params) -> RedirectResponse:
+        """``err`` marks the message as a problem, so it shows a warning, not a tick."""
         if msg:
             params["msg"] = msg
+            if err:
+                params["mt"] = "err"
         qs = (("&" if "?" in path else "?") + urlencode(params)) if params else ""
         return RedirectResponse(path + qs, status_code=303)
 
@@ -570,7 +575,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             else:
                 raise HTTPException(400, "Unknown source")
         except (ImporterError, SteamGridDBError) as exc:
-            return redirect(f"/game/{g.id}/art", str(exc), q=q)
+            return redirect(f"/game/{g.id}/art", str(exc), err=True, q=q)
         return redirect(f"/game/{g.id}/art", msg + " Pick them below.")
 
     # The browser tab's icon, where browsers look for it, and the home-screen app's details
@@ -845,7 +850,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             try:
                 chosen.add(lib.add_collection(new))
             except ValueError as exc:
-                return redirect(f"/game/{g.id}", f"Not saved: {exc}")
+                return redirect(f"/game/{g.id}", f"Not saved: {exc}", err=True)
         lib.set_collections(g.id, chosen)
         return redirect(f"/game/{g.id}", "Collections saved.")
 
@@ -854,7 +859,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         try:
             lib.add_collection(name)
         except ValueError as exc:
-            return redirect("/settings", f"Not made: {exc}", i="collections")
+            return redirect("/settings", f"Not made: {exc}", err=True, i="collections")
         return redirect("/settings", "Collection made. Add games to it from their page.", i="collections")
 
     @app.post("/collections/{collection_id}")
@@ -870,7 +875,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         try:
             lib.rename_collection(collection_id, name)
         except ValueError as exc:
-            return redirect("/settings", f"Not renamed: {exc}", i="collections")
+            return redirect("/settings", f"Not renamed: {exc}", err=True, i="collections")
         return redirect("/settings", "Renamed.", i="collections")
 
     @app.post("/game/{game_id}/price-alert")
@@ -1146,6 +1151,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 "steps": importer.login_steps,
                 "button": importer.login_button,
                 "paste_label": importer.paste_label,
+                "device": getattr(importer, "supports_device_code", lambda: False)(),
+                "device_steps": getattr(importer, "device_steps", ()),
+                "pending": getattr(importer, "device_pending", lambda: None)(),
                 "connected": connected,
                 "expired": connected and rejected,
                 "storage": importer.vault.available,
@@ -1304,7 +1312,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
         try:
             game_id = lib.add_manual(title[:200], source, status, platform.strip()[:60] or None)
         except ValueError:
-            return redirect("/sync", "Enter a title first.")
+            return redirect("/sync", "Enter a title first.", err=True)
         return redirect(f"/game/{game_id}", "Added to your library.")
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -1364,6 +1372,13 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             raise HTTPException(404, "Unknown integration")
         return service.importer(key)
 
+    def after_connect(key: str, msg: str) -> str:
+        service.mark(key, "never", None)
+        if settings.integration(key)["enabled"]:
+            service.run_in_background(lambda: service.sync(key))
+            msg += " First sync started; see the Sync page."
+        return msg
+
     @app.post("/settings/connect/{key}")
     def connect(key: str, code: str = Form("")):
         imp = importer_or_404(key, LoginImporter)
@@ -1371,12 +1386,56 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             msg = imp.complete_login(code[:16384])
         except ImporterError as exc:
             log.warning("Connecting %s failed: %s", key, exc)
-            return redirect("/settings", str(exc), i=key)
-        service.mark(key, "never", None)
-        if settings.integration(key)["enabled"]:
-            service.run_in_background(lambda: service.sync(key))
-            msg += " First sync started; see the Sync page."
+            return redirect("/settings", str(exc), err=True, i=key)
+        return redirect("/settings", after_connect(key, msg), i=key)
+
+    def device_importer(key: str):
+        imp = importer_or_404(key, LoginImporter)
+        if not getattr(imp, "supports_device_code", lambda: False)():
+            raise HTTPException(404, "This integration has no sign-in code")
+        return imp
+
+    @app.post("/settings/device/{key}/start")
+    def device_start(key: str):
+        imp = device_importer(key)
+        try:
+            imp.device_start()
+        except ImporterError as exc:
+            log.warning("Getting a %s sign-in code failed: %s", key, exc)
+            return redirect("/settings", str(exc), err=True, i=key)
+        return redirect("/settings", i=key)
+
+    @app.post("/settings/device/{key}/check")
+    def device_check(key: str, request: Request):
+        """Asks Microsoft once whether the code was used. The page calls it
+        every few seconds (JSON); the Finish button posts it as a form."""
+        imp = device_importer(key)
+        wants_json = "application/json" in request.headers.get("accept", "")
+        try:
+            msg = imp.device_check()
+        except ImporterError as exc:
+            log.warning("Connecting %s with a sign-in code failed: %s", key, exc)
+            if wants_json:
+                return JSONResponse({"state": "error", "msg": str(exc)})
+            return redirect("/settings", str(exc), err=True, i=key)
+        if msg is None:
+            if wants_json:
+                return JSONResponse({"state": "waiting"})
+            return redirect(
+                "/settings",
+                "Microsoft hasn't seen the sign-in yet. Enter the code on Microsoft's page and sign in, "
+                "then come back; this page finishes by itself.",
+                i=key,
+            )
+        msg = after_connect(key, msg)
+        if wants_json:
+            return JSONResponse({"state": "done", "msg": msg})
         return redirect("/settings", msg, i=key)
+
+    @app.post("/settings/device/{key}/cancel")
+    def device_cancel(key: str):
+        device_importer(key).device_cancel()
+        return redirect("/settings", "Sign-in code cancelled.", i=key)
 
     @app.post("/settings/disconnect/{key}")
     def disconnect(key: str, forget: str = Form("")):
@@ -1399,9 +1458,9 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
             rows = parse_list(data, file.filename or "")
             imp.save(rows, file.filename or "")
         except ListError as exc:
-            return redirect("/settings", f"List not imported: {exc}", i=key)
+            return redirect("/settings", f"List not imported: {exc}", err=True, i=key)
         except ImporterError as exc:
-            return redirect("/settings", str(exc), i=key)
+            return redirect("/settings", str(exc), err=True, i=key)
         if not settings.integration(key)["enabled"]:
             return redirect(
                 "/settings",
@@ -1409,7 +1468,7 @@ def create_app(config: Config | None = None, service: SyncService | None = None)
                 i=key,
             )
         ok, msg = service.sync(key)
-        return redirect("/settings", f"Uploaded {len(rows)} games. {msg}", i=key)
+        return redirect("/settings", f"Uploaded {len(rows)} games. {msg}", err=not ok, i=key)
 
     @app.post("/settings/list/{key}/remove")
     def remove_list(key: str):

@@ -357,6 +357,28 @@
           {% if not sel.login.storage %}
           <p class="small txt-err">GameManager has no data folder to keep a login in. Check that the data volume is mounted at /data.</p>
           {% elif not sel.login.connected or sel.login.expired %}
+          {% if sel.login.device %}
+          {% if sel.login.pending %}
+          <div class="device-box" data-device-check="/settings/device/{{ sel.key }}/check" data-interval="{{ sel.login.pending.interval }}" data-settings="/settings?i={{ sel.key }}">
+            <p class="small">1. Open <a href="{{ sel.login.pending.link_with_code }}" target="_blank" rel="noopener noreferrer">microsoft.com/link ↗</a> on this phone or any other device. If it asks for a code, enter:</p>
+            <p class="device-code" aria-label="Sign-in code">{{ sel.login.pending.user_code }}</p>
+            <p class="small">2. Sign in with the Microsoft account you use on Xbox and allow access.</p>
+            <p class="small">3. Come back here. This page notices the sign-in by itself within a few seconds; or press Finish.</p>
+            <p class="small muted device-status" role="status" aria-live="polite">Waiting for the sign-in. The code works for 15 minutes.</p>
+            <div class="actions">
+              <form method="post" action="/settings/device/{{ sel.key }}/check"><button class="btn btn-primary btn-small" type="submit">Finish</button></form>
+              <form method="post" action="/settings/device/{{ sel.key }}/cancel"><button class="btn btn-secondary btn-small" type="submit">Cancel</button></form>
+            </div>
+          </div>
+          {% else %}
+          <ol class="steps small">
+            {% for step in sel.login.device_steps %}<li>{{ step }}</li>{% endfor %}
+          </ol>
+          <form method="post" action="/settings/device/{{ sel.key }}/start" class="actions"><button class="btn btn-primary btn-small" type="submit">Get a sign-in code</button></form>
+          {% endif %}
+          <details class="paste-way">
+            <summary class="small">Or sign in by pasting the address instead</summary>
+          {% endif %}
           <ol class="steps small">
             {% for step in sel.login.steps %}<li>{{ step }}</li>{% endfor %}
           </ol>
@@ -365,6 +387,7 @@
             <label class="field">{{ sel.login.paste_label }}<input name="code" required maxlength="16384" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here"></label>
             <button class="btn btn-primary btn-small" type="submit">Connect</button>
           </form>
+          {% if sel.login.device %}</details>{% endif %}
           <p class="small muted">The code is swapped for a login on the server straight away. The login is kept in the server's data volume only: never shown here, never in the library database, the logs or the code repository.</p>
           {% else %}
           <p class="small">Connected. The server refreshes the login by itself on each sync.</p>

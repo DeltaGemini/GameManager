@@ -36,7 +36,7 @@
   </div>
 </header>
 {% block subbar %}{% endblock %}
-{% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+{% if msg %}{% if msg_err %}<p class="flash flash-err" role="alert">{{ msg }}</p>{% else %}<p class="flash" role="status">{{ msg }}</p>{% endif %}{% endif %}
 <main id="main">
 {% block content %}{% endblock %}
 </main>

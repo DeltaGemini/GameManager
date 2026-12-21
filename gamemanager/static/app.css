@@ -294,7 +294,7 @@ html.col-dragging, html.col-dragging * { cursor: col-resize !important; user-sel
 .system-tile .ic { font-size: 1.45rem; line-height: 1; display: flex; }
 .system-tile.all { --c: var(--accent-blue); }
 .system-text { min-width: 0; padding: 8px 12px 8px 0; }
-.system-name { font-weight: 600; font-size: 1.07rem; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.system-name { font-weight: 600; font-size: 1.15rem; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .system-stats { font-size: 0.86rem; color: var(--text-secondary); display: flex; gap: 10px; flex-wrap: wrap; }
 .system-stats .wish { color: var(--accent-orange); }
 .sidebar-filters { margin-bottom: 14px; }
@@ -338,7 +338,7 @@ html.col-dragging, html.col-dragging * { cursor: col-resize !important; user-sel
 .game-name { font-size: 1.15rem; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-name .year { font-weight: 400; color: var(--text-secondary); }
 .game-name .year::before { content: '· '; }
-.game-sub { font-size: 0.86rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-sub { font-size: 1.01rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-tags { margin-top: 4px; display: flex; }
 .game-item.has-bg :is(.game-name, .game-sub) { text-shadow: var(--card-text-shadow); }
 .game-flag { flex-shrink: 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; background: var(--accent-pink); color: #fff; }
@@ -385,7 +385,7 @@ html.col-dragging, html.col-dragging * { cursor: col-resize !important; user-sel
 .gd-shots img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; display: block; }
 .gd-head { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border-color); }
 .gd-heading { flex: 1 1 240px; min-width: 0; }
-.gd-title { font-size: 1.85rem; line-height: 1.2; font-weight: 700; overflow-wrap: break-word; }
+.gd-title { font-size: 1.71rem; line-height: 1.2; font-weight: 700; overflow-wrap: break-word; }
 .gd-sub { color: var(--text-secondary); font-size: 0.93rem; margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .gd-parent { font-size: 0.93rem; }
 .gd-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -567,7 +567,7 @@ a.hit:hover { background: var(--bg-hover); color: var(--text-primary); }
     .settings-picked .page-intro { display: none; }
     .rm-subbar.with-back .summary { display: none; }
     .page { padding: 12px; }
-    .gd-title { font-size: 1.57rem; }
+    .gd-title { font-size: 1.43rem; }
     .gd-actions { width: 100%; }
     .gd-actions .gd-btn { flex: 1; justify-content: center; }
 }

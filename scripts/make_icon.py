@@ -6,10 +6,10 @@ controller instead of a cartridge, in cyan-to-purple instead of orange-to-purple
 same block letters. Shapes alone: no font and nobody's artwork.
 
     icon.svg              the full icon (home screens, the manifest)
-    favicon.svg           the browser tab's: a pixel controller (base.html,
-                          .rm-brand), in the default Midnight theme's colours
+    favicon.svg           the browser tab's: the header's controller and GM (base.html), in the default
+                          Midnight theme's colours
     icon-192.png, icon-512.png, apple-touch-icon.png (180, no transparency)
-    favicon.ico           the same pixels at 16, 32 and 48 px, kept sharp
+    favicon.ico           48 px with GM; 32 and 16 px a simplified glyph (no letters)
 
 Run after changing the drawing:  python scripts/make_icon.py
 The .png files need rsvg-convert, or Node with Playwright (and its Chromium);
@@ -23,6 +23,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,46 +104,33 @@ def header_logo() -> str:
     )
 
 
-# The tab's icon, pixel by pixel: 16x16, "bg" behind a controller in "fg"
-TAB_BG, TAB_FG = "#14194f", "#ff6b9d"  # Midnight's --bg-tertiary and --accent-pink
-TAB_PIXELS = [  # (x, y, width, height, colour)
-    (1, 4, 14, 8, "fg"),
-    (3, 6, 1, 4, "bg"),
-    (2, 7, 3, 2, "bg"),
-    (11, 6, 2, 2, "bg"),
-    (12, 8, 2, 2, "bg"),
-    (5, 12, 2, 2, "fg"),
-    (9, 12, 2, 2, "fg"),
-]
+# The tab's icon: the header logo's controller in Midnight's colours on a rounded tile
+TAB_BG, TAB_FG, TAB_INK = "#14194f", "#ff6b9d", "#0b0f2a"  # Midnight's --bg-tertiary, --accent-pink
+TAB_SIZES = (48, 32, 16)
 
 
-def tab_icon() -> str:
-    """The browser tab's icon: the header logo on its square, with the corner pixels left clear."""
-    colour = {"bg": TAB_BG, "fg": TAB_FG}
-    rects = "".join(
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{colour[c]}"/>' for x, y, w, h, c in TAB_PIXELS
-    )
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" role="img" aria-label="GameManager">
-  <!-- GameManager's tab icon (scripts/make_icon.py): the header's pixel controller -->
-  <path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="{TAB_BG}"/>
-  {rects}
+def tab_icon(lettered: bool = True) -> str:
+    """The browser tab's icon: the header logo (controller, buttons, GM label) on a square tile.
+
+    `lettered=False` is the simplified glyph for 32 and 16 px: the same controller with a plain
+    label, since the block letters turn to mush that small.
+    """
+    label = f'<g fill="{TAB_FG}">{letters(212.5, 187.5, 7.5)}</g>' if lettered else ""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="GameManager">
+  <!-- GameManager's tab icon (scripts/make_icon.py): the header's controller and GM -->
+  <rect width="512" height="512" rx="88" fill="{TAB_BG}"/>
+  <g transform="translate(256 256) scale(1.08) translate(-256 -260)">
+    <path d="{BODY}" fill="{TAB_FG}"/>
+    <g fill="{TAB_INK}">
+      <path d="M130 186 H162 V218 H194 V250 H162 V282 H130 V250 H98 V218 H130 Z"/>
+      <circle cx="380" cy="198" r="17"/><circle cx="414" cy="234" r="17"/>
+      <circle cx="346" cy="234" r="17"/><circle cx="380" cy="270" r="17"/>
+      <rect x="204" y="176" width="104" height="76" rx="10"/>
+    </g>
+    {label}
+  </g>
 </svg>
 '''
-
-
-def tab_image(size: int):
-    """The tab icon as a Pillow image, each pixel an exact square of `size` / 16."""
-    from PIL import Image, ImageDraw
-
-    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    draw.rectangle((0, 0, 15, 15), fill=TAB_BG)
-    for x, y in ((0, 0), (15, 0), (0, 15), (15, 15)):
-        img.putpixel((x, y), (0, 0, 0, 0))
-    colour = {"bg": TAB_BG, "fg": TAB_FG}
-    for x, y, w, h, c in TAB_PIXELS:
-        draw.rectangle((x, y, x + w - 1, y + h - 1), fill=colour[c])
-    return img.resize((size, size), Image.NEAREST)
 
 
 def render(svg: Path, size: int, out: Path, background: str | None = None) -> None:
@@ -178,7 +166,16 @@ def main() -> int:
         for size in (192, 512):
             render(OUT / "icon.svg", size, OUT / f"icon-{size}.png")
         render(OUT / "icon.svg", 180, OUT / "apple-touch-icon.png", background="#0a0e27")
-        sizes = [tab_image(n) for n in (48, 32, 16)]
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            simple = Path(tmp) / "simple.svg"
+            simple.write_text(tab_icon(lettered=False), encoding="utf-8")
+            sizes = []
+            for n in TAB_SIZES:
+                png = Path(tmp) / f"tab-{n}.png"
+                render(OUT / "favicon.svg" if n == 48 else simple, n, png)
+                sizes.append(Image.open(png).convert("RGBA"))
         buf = io.BytesIO()
         sizes[0].save(buf, format="ICO", sizes=[(48, 48), (32, 32), (16, 16)], append_images=sizes[1:])
         (OUT / "favicon.ico").write_bytes(buf.getvalue())

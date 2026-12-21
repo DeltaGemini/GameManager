@@ -1,5 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" role="img" aria-label="GameManager">
-  <!-- GameManager's tab icon (scripts/make_icon.py): the header's pixel controller -->
-  <path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="#14194f"/>
-  <rect x="1" y="4" width="14" height="8" fill="#ff6b9d"/><rect x="3" y="6" width="1" height="4" fill="#14194f"/><rect x="2" y="7" width="3" height="2" fill="#14194f"/><rect x="11" y="6" width="2" height="2" fill="#14194f"/><rect x="12" y="8" width="2" height="2" fill="#14194f"/><rect x="5" y="12" width="2" height="2" fill="#ff6b9d"/><rect x="9" y="12" width="2" height="2" fill="#ff6b9d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="GameManager">
+  <!-- GameManager's tab icon (scripts/make_icon.py): the header's controller and GM -->
+  <rect width="512" height="512" rx="88" fill="#14194f"/>
+  <g transform="translate(256 256) scale(1.08) translate(-256 -260)">
+    <path d="M170 136 H342 C398 136 428 166 440 226 L460 326 C468 368 442 390 412 380 C390 374 376 356 360 332 L344 306 H168 L152 332 C136 356 122 374 100 380 C70 390 44 368 52 326 L72 226 C84 166 114 136 170 136 Z" fill="#ff6b9d"/>
+    <g fill="#0b0f2a">
+      <path d="M130 186 H162 V218 H194 V250 H162 V282 H130 V250 H98 V218 H130 Z"/>
+      <circle cx="380" cy="198" r="17"/><circle cx="414" cy="234" r="17"/>
+      <circle cx="346" cy="234" r="17"/><circle cx="380" cy="270" r="17"/>
+      <rect x="204" y="176" width="104" height="76" rx="10"/>
+    </g>
+    <g fill="#ff6b9d"><rect x="220.0" y="187.5" width="10.9" height="7.9"/><rect x="227.5" y="187.5" width="10.9" height="7.9"/><rect x="235.0" y="187.5" width="10.9" height="7.9"/><rect x="242.5" y="187.5" width="10.9" height="7.9"/><rect x="212.5" y="195.0" width="10.9" height="7.9"/><rect x="212.5" y="202.5" width="10.9" height="7.9"/><rect x="212.5" y="210.0" width="10.9" height="7.9"/><rect x="235.0" y="210.0" width="10.9" height="7.9"/><rect x="242.5" y="210.0" width="10.9" height="7.9"/><rect x="212.5" y="217.5" width="10.9" height="7.9"/><rect x="242.5" y="217.5" width="10.9" height="7.9"/><rect x="212.5" y="225.0" width="10.9" height="7.9"/><rect x="242.5" y="225.0" width="10.9" height="7.9"/><rect x="220.0" y="232.5" width="10.9" height="7.9"/><rect x="227.5" y="232.5" width="10.9" height="7.9"/><rect x="235.0" y="232.5" width="10.9" height="7.9"/><rect x="242.5" y="232.5" width="10.9" height="7.9"/><rect x="260.5" y="187.5" width="10.9" height="7.9"/><rect x="290.5" y="187.5" width="10.9" height="7.9"/><rect x="260.5" y="195.0" width="10.9" height="7.9"/><rect x="268.0" y="195.0" width="10.9" height="7.9"/><rect x="283.0" y="195.0" width="10.9" height="7.9"/><rect x="290.5" y="195.0" width="10.9" height="7.9"/><rect x="260.5" y="202.5" width="10.9" height="7.9"/><rect x="275.5" y="202.5" width="10.9" height="7.9"/><rect x="290.5" y="202.5" width="10.9" height="7.9"/><rect x="260.5" y="210.0" width="10.9" height="7.9"/><rect x="275.5" y="210.0" width="10.9" height="7.9"/><rect x="290.5" y="210.0" width="10.9" height="7.9"/><rect x="260.5" y="217.5" width="10.9" height="7.9"/><rect x="290.5" y="217.5" width="10.9" height="7.9"/><rect x="260.5" y="225.0" width="10.9" height="7.9"/><rect x="290.5" y="225.0" width="10.9" height="7.9"/><rect x="260.5" y="232.5" width="10.9" height="7.9"/><rect x="290.5" y="232.5" width="10.9" height="7.9"/></g>
+  </g>
 </svg>

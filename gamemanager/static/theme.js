@@ -24,6 +24,10 @@
         { key: 'bridge-1960s', label: 'Starship Bridge · 1960s', base: 'dark', swatch: ['#d6372a', '#f0b323', '#2f6fdc'] },
         // Neon pink and purple, a sunset and a grid (static/themes.css)
         { key: 'vaporwave', label: 'Vaporwave', base: 'dark', swatch: ['#2b0b52', '#ff71ce', '#01cdfe'] },
+        // After EVA-UI's three themes (MIT; notice in docs/third-party.md; static/themes.css)
+        { key: 'eva-original', label: 'Evangelion · Original', base: 'dark', swatch: ['#060405', '#f08724', '#e31c18'] },
+        { key: 'eva-modern', label: 'Evangelion · Modern', base: 'dark', swatch: ['#09090b', '#d5b465', '#e0361c'] },
+        { key: 'eva-mono', label: 'Evangelion · Mono', base: 'dark', swatch: ['#0a0a0a', '#fafafa', '#8a8a8a'] },
     ];
     const STORE = 'gamemanager.theme';
 

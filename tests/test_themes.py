@@ -29,6 +29,9 @@ RETROMANAGER_THEMES = [
     ("panels-blue", "dark"),
     ("bridge-1960s", "dark"),
     ("vaporwave", "dark"),
+    ("eva-original", "dark"),
+    ("eva-modern", "dark"),
+    ("eva-mono", "dark"),
 ]
 
 

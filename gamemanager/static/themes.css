@@ -394,11 +394,11 @@ html:root[data-palette="vaporwave"] .system-item.active .system-name { color: va
    vermilion for alarm. Mono: the same in greys only, no hue.
    --------------------------------------------------------------------------- */
 html:root[data-palette="eva-original"] {
-    --on-accent: #060405; --focus-ring: var(--eva-a); --active-tint: rgba(227, 28, 24, 0.18); --active-ring: var(--eva-a);
+    --on-accent: #ffffff; --focus-ring: var(--eva-a); --active-tint: rgba(227, 28, 24, 0.18); --active-ring: var(--eva-a);
     --eva-a: #f08724; --eva-b: #e31c18; --eva-c: #5ee39b; --eva-d: #487cff; --eva-ink: #060405;
     --bg-primary: #060405; --bg-secondary: #0d0a0a; --bg-tertiary: #1a1311; --bg-hover: #2c0402; --bg-modal: #0d0a0a;
     --text-primary: #f4e8dc; --text-secondary: #b79f8c;
-    --accent-pink: #c4560a; --accent-orange: #e31c18; --accent-blue: #487cff; --border-color: #5a2a14; --success: #5ee39b;
+    --accent-pink: #b94f08; --accent-orange: #e31c18; --accent-blue: #487cff; --border-color: #5a2a14; --success: #5ee39b;
     --panel-scrim: rgba(6, 4, 5, 0.9);
     --card-scrim: linear-gradient(90deg, rgba(13, 10, 10, 0.94) 0%, rgba(13, 10, 10, 0.82) 55%, rgba(13, 10, 10, 0.6) 100%);
     --card-scrim-active: linear-gradient(90deg, rgba(61, 14, 10, 0.94) 0%, rgba(61, 14, 10, 0.82) 55%, rgba(61, 14, 10, 0.6) 100%);
@@ -408,11 +408,11 @@ html:root[data-palette="eva-original"] {
     scrollbar-color: var(--eva-a) #060405;
 }
 html:root[data-palette="eva-modern"] {
-    --on-accent: #09090b; --focus-ring: var(--eva-a); --active-tint: rgba(213, 180, 101, 0.14); --active-ring: var(--eva-a);
+    --on-accent: #ffffff; --focus-ring: var(--eva-a); --active-tint: rgba(213, 180, 101, 0.14); --active-ring: var(--eva-a);
     --eva-a: #d5b465; --eva-b: #e0361c; --eva-c: #5ee39b; --eva-d: #5a69c4; --eva-ink: #09090b;
     --bg-primary: #09090b; --bg-secondary: #0f0f12; --bg-tertiary: #18181b; --bg-hover: #27272a; --bg-modal: #18181b;
     --text-primary: #fafafa; --text-secondary: #9f9fa9;
-    --accent-pink: #8f7332; --accent-orange: #e0361c; --accent-blue: #5a69c4; --border-color: rgba(255, 255, 255, 0.15); --success: #5ee39b;
+    --accent-pink: #86692b; --accent-orange: #e0361c; --accent-blue: #5a69c4; --border-color: rgba(255, 255, 255, 0.15); --success: #5ee39b;
     --panel-scrim: rgba(9, 9, 11, 0.9);
     --card-scrim: linear-gradient(90deg, rgba(24, 24, 27, 0.94) 0%, rgba(24, 24, 27, 0.82) 55%, rgba(24, 24, 27, 0.6) 100%);
     --card-scrim-active: linear-gradient(90deg, rgba(55, 45, 23, 0.94) 0%, rgba(55, 45, 23, 0.82) 55%, rgba(55, 45, 23, 0.6) 100%);
@@ -422,7 +422,7 @@ html:root[data-palette="eva-modern"] {
     scrollbar-color: #52525b #09090b;
 }
 html:root[data-palette="eva-mono"] {
-    --on-accent: #0a0a0a; --focus-ring: var(--eva-a); --active-tint: rgba(255, 255, 255, 0.12); --active-ring: var(--eva-a);
+    --on-accent: #ffffff; --focus-ring: var(--eva-a); --active-tint: rgba(255, 255, 255, 0.12); --active-ring: var(--eva-a);
     --eva-a: #fafafa; --eva-b: #9c9c9c; --eva-c: #cfcfcf; --eva-d: #8a8a8a; --eva-ink: #0a0a0a;
     --bg-primary: #0a0a0a; --bg-secondary: #111111; --bg-tertiary: #171717; --bg-hover: #262626; --bg-modal: #171717;
     --text-primary: #f2f2f2; --text-secondary: #9c9c9c;
@@ -450,7 +450,7 @@ html:root[data-palette^="eva-"] .rm-nav a[aria-current="page"] { color: var(--ev
 html:root[data-palette^="eva-"] .rm-btn { text-transform: uppercase; letter-spacing: 0.08em; }
 html:root[data-palette^="eva-"] .rm-btn:hover { border-color: var(--eva-a); }
 html:root[data-palette^="eva-"] :is(.btn-primary, .gd-btn.primary, .gd a.gd-btn.primary, .rm-btn.primary) {
-    background: var(--eva-a); color: var(--on-accent); border-color: var(--eva-a); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    background: var(--eva-a); color: var(--eva-ink); border-color: var(--eva-a); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
 }
 html:root[data-palette^="eva-"] :is(.btn-primary, .gd-btn.primary, .rm-btn.primary):hover { background: var(--eva-a); filter: brightness(1.12); box-shadow: none; }
 html:root[data-palette^="eva-"] :is(.btn-secondary, .gd-btn):hover { border-color: var(--eva-a); }
